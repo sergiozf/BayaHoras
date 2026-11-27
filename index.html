@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Fichaje de jornada</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f766e">
+<style>
+:root{
+  --bg:#f4f6f5; --card:#ffffff; --txt:#14201e; --muted:#5d6b68; --line:#dfe6e4;
+  --acc:#0f766e; --acc-txt:#ffffff; --stop:#b42318; --warn:#b45309; --ok:#15803d; --track:#e3eae8;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1514; --card:#172220; --txt:#e8f0ee; --muted:#9bb0ac; --line:#26352f;
+    --acc:#2dd4bf; --acc-txt:#04201c; --stop:#f97066; --warn:#fbbf24; --ok:#4ade80; --track:#26352f;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:18px;margin:0}
+.date{color:var(--muted);font-size:14px;text-transform:capitalize}
+.icon-btn{background:none;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:8px 12px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.clock{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;letter-spacing:1px}
+.sub{text-align:center;color:var(--muted);font-size:14px;margin-top:2px}
+.bar{height:10px;background:var(--track);border-radius:99px;overflow:hidden;margin:14px 0 6px}
+.bar>i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s}
+.bar>i.over{background:var(--warn)}
+.row{display:flex;justify-content:space-between;font-size:14px;color:var(--muted)}
+label{font-size:13px;color:var(--muted);display:block;margin:0 0 6px}
+input[type=text],input[type=url]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:16px}
+.main-btn{width:100%;margin-top:14px;padding:20px;border:0;border-radius:16px;font-size:20px;font-weight:700;background:var(--acc);color:var(--acc-txt)}
+.main-btn.stop{background:var(--stop);color:#fff}
+.main-btn:disabled{opacity:.6}
+.sec-btn{width:100%;margin-top:10px;padding:14px;border-radius:12px;border:1px solid var(--acc);background:none;color:var(--acc);font-size:15px;font-weight:600}
+.pill{display:inline-block;font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.pill.ok{color:var(--ok);border-color:var(--ok)} .pill.pend{color:var(--warn);border-color:var(--warn)}
+.big{font-size:22px;font-weight:700}
+.note{background:var(--bg);border-radius:12px;padding:12px;margin-top:10px;font-size:14px}
+.note b{font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:0;padding:0}
+li{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+li:first-child{border-top:0}
+li .t{font-weight:600;font-variant-numeric:tabular-nums}
+li .m{color:var(--muted);font-size:13px}
+h2{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--txt);width:calc(100% - 32px);max-width:440px;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.err{color:var(--stop);font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Fichaje de jornada</h1><div class="date" id="date"></div></div>
+    <div style="display:flex;gap:8px;align-items:center"><span class="pill" id="sync">sin configurar</span><button class="icon-btn" id="cfgBtn">Ajustes</button></div>
+  </header>
+
+  <section class="card">
+    <div class="clock" id="worked">0h 00m</div>
+    <div class="sub" id="state">Jornada sin iniciar</div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="row"><span id="pct">0%</span><span>Jornada: 8h 00m</span></div>
+
+    <div style="margin-top:14px">
+      <label for="motivo">Motivo del trabajo (opcional, si es algo especial)</label>
+      <input type="text" id="motivo" placeholder="Ej.: guardia, cierre mensual, urgencia…" autocomplete="off">
+    </div>
+    <button class="main-btn" id="toggle">Iniciar</button>
+    <div class="err" id="err"></div>
+  </section>
+
+  <section class="card" id="planCard" hidden>
+    <h2>Salida</h2>
+    <div id="plan"></div>
+    <button class="sec-btn" id="compBtn" hidden></button>
+  </section>
+
+  <section class="card">
+    <h2>Bolsa de horas</h2>
+    <div class="big" id="bolsa">0h 00m</div>
+    <div class="row" style="margin-top:4px"><span id="bolsaDetalle">Sin bolsa acumulada</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Fichajes de hoy</h2>
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h1 style="margin-bottom:12px">Ajustes</h1>
+  <label for="url">URL de la aplicación web de Apps Script (termina en /exec)</label>
+  <input type="url" id="url" placeholder="https://script.google.com/macros/s/…/exec">
+  <label for="tok" style="margin-top:12px">Token (solo si lo has definido en el script)</label>
+  <input type="text" id="tok" autocomplete="off">
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <button class="sec-btn" style="margin:0" id="cancel">Cancelar</button>
+    <button class="main-btn" style="margin:0;padding:14px;font-size:16px" id="save">Guardar</button>
+  </div>
+</dialog>
+
+<script>
+const JORNADA = 480; // minutos
+const KEY = 'fichaje.v1';
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0 };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+function persist(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const hms = d => pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+const hm  = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const dur = m => { m = Math.max(0, Math.round(m)); return Math.floor(m/60) + 'h ' + pad(m%60) + 'm'; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function todaySegs(){ return S.segs[ymd(new Date())] || []; }
+
+function workedMin(now){
+  let m = todaySegs().reduce((a, s) => a + s.min, 0);
+  if (S.open && S.open.fecha === ymd(now)) m += (now - S.open.t0) / 60000;
+  return m;
+}
+
+function getLoc(){
+  return new Promise(res => {
+    if (!navigator.geolocation) return res('Sin ubicación');
+    navigator.geolocation.getCurrentPosition(
+      p => res(p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5)),
+      () => res('Sin ubicación'),
+      { enableHighAccuracy:true, timeout:10000, maximumAge:30000 }
+    );
+  });
+}
+
+/* ---------- Sincronización con la hoja de Google ---------- */
+let flushing = false;
+function op(o){ S.queue.push(o); persist(); flush(); }
+
+async function flush(){
+  if (!S.url) { render(); return; }
+  if (flushing) return;
+  flushing = true;
+  try {
+    while (S.queue.length) {
+      const body = JSON.stringify(Object.assign({}, S.queue[0], S.token ? { token:S.token } : {}));
+      const r = await fetch(S.url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Error del servidor');
+      S.queue.shift(); persist();
+    }
+    await refresh();
+    $('err').textContent = '';
+  } catch (e) {
+    $('err').textContent = 'No se pudo sincronizar (se reintentará): ' + e.message;
+  }
+  flushing = false;
+  render();
+}
+
+async function refresh(){
+  const q = '?fecha=' + ymd(new Date()) + (S.token ? '&token=' + encodeURIComponent(S.token) : '');
+  const r = await fetch(S.url + q);
+  const j = await r.json();
+  if (j.ok) { S.bolsa = j.bolsaPrevia; persist(); }
+}
+
+/* ---------- Acciones ---------- */
+async function toggle(){
+  const b = $('toggle'); b.disabled = true;
+  const prev = b.textContent; b.textContent = 'Obteniendo ubicación…';
+  const ubi = await getLoc();
+  const now = new Date();
+  const motivo = $('motivo').value.trim();
+  if (!S.open) {
+    const seg = { id:uid(), fecha:ymd(now), ini:hms(now), t0:now.getTime(), ubi, motivo };
+    S.open = seg; persist();
+    op({ a:'start', id:seg.id, fecha:seg.fecha, inicio:seg.ini, ubicacion:ubi, motivo });
+  } else {
+    const o = S.open;
+    const min = Math.round((now.getTime() - o.t0) / 600) / 100;
+    S.open = null;
+    (S.segs[o.fecha] = S.segs[o.fecha] || []).push({ id:o.id, ini:o.ini, fin:hms(now), min, ubi:o.ubi, ubiFin:ubi, motivo: motivo || o.motivo });
+    $('motivo').value = '';
+    persist();
+    op({ a:'end', id:o.id, fin:hms(now), minutos:min, ubicacion:ubi, motivo });
+  }
+  b.disabled = false; b.textContent = prev;
+  render();
+}
+
+function compensar(){
+  const w = workedMin(new Date());
+  const comp = Math.min(S.bolsa, JORNADA - w);
+  if (comp <= 0) return;
+  const f = ymd(new Date());
+  S.comp[f] = (S.comp[f] || 0) + comp;
+  S.bolsa = Math.max(0, S.bolsa - comp);
+  persist();
+  op({ a:'compensar', fecha:f, minutos:Math.round(comp * 100) / 100 });
+}
+
+/* ---------- Pintado ---------- */
+function render(){
+  const now = new Date();
+  const f = ymd(now);
+  $('date').textContent = now.toLocaleDateString('es-ES', { weekday:'long', day:'numeric', month:'long' });
+
+  const comp = S.comp[f] || 0;
+  const w = workedMin(now);
+  const total = w + comp;
+  $('worked').textContent = dur(w);
+  $('state').textContent = S.open ? 'Trabajando desde las ' + S.open.ini.slice(0,5) : (todaySegs().length ? 'En pausa' : 'Jornada sin iniciar');
+  const pct = Math.min(100, total / JORNADA * 100);
+  $('barFill').style.width = pct + '%';
+  $('barFill').className = total > JORNADA ? 'over' : '';
+  $('pct').textContent = Math.round(total / JORNADA * 100) + '% de la jornada' + (comp > 0 ? ' (incluye ' + dur(comp) + ' de bolsa)' : '');
+
+  const t = $('toggle');
+  t.textContent = S.open ? 'Finalizar' : 'Iniciar';
+  t.className = 'main-btn' + (S.open ? ' stop' : '');
+  if (S.open && !$('motivo').value && S.open.motivo) $('motivo').value = S.open.motivo;
+
+  // Bolsa
+  const extraHoy = Math.max(0, w - JORNADA);
+  const bolsaTotal = S.bolsa + extraHoy;
+  $('bolsa').textContent = dur(bolsaTotal);
+  const partes = [];
+  if (S.bolsa > 0) partes.push(dur(S.bolsa) + ' de días anteriores');
+  if (extraHoy > 0) partes.push(dur(extraHoy) + ' generadas hoy');
+  $('bolsaDetalle').textContent = partes.length ? partes.join(' + ') : 'Sin bolsa acumulada';
+
+  // Propuesta de salida
+  const rem = Math.max(0, JORNADA - total);
+  const card = $('planCard'), plan = $('plan'), cb = $('compBtn');
+  cb.hidden = true;
+  if (todaySegs().length || S.open) {
+    card.hidden = false;
+    const base = new Date(now.getTime() + rem * 60000);
+    let html = '';
+    if (rem <= 0) {
+      html = 'Jornada completa. Puedes salir ya.' + (extraHoy > 0 ? ' Cada minuto extra suma a tu bolsa.' : '');
+    } else {
+      html = 'Salida normal: <b>' + hm(base) + '</b> (faltan ' + dur(rem) + ')';
+      if (S.bolsa > 0) {
+        const use = Math.min(S.bolsa, rem);
+        const early = new Date(now.getTime() + (rem - use) * 60000);
+        html += '<div class="note">Con tu bolsa puedes salir antes: <b>' + (rem - use <= 0 ? 'ahora' : hm(early)) +
+                '</b>, compensando <b>' + dur(use) + '</b>.</div>';
+        if (!S.open) {
+          cb.hidden = false;
+          cb.textContent = 'Cerrar jornada compensando ' + dur(use) + ' de bolsa';
+        }
+      }
+      if (S.open) html += '<div class="sub" style="text-align:left;margin-top:8px">Calculado como si siguieras trabajando sin pausas desde ahora.</div>';
+    }
+    plan.innerHTML = html;
+  } else {
+    card.hidden = true;
+  }
+
+  // Lista
+  const rows = todaySegs().slice().reverse();
+  let li = '';
+  if (S.open && S.open.fecha === f) li += '<li><span class="t">' + S.open.ini.slice(0,5) + ' → en curso</span><div class="m">' + esc(S.open.ubi) + (S.open.motivo ? ' · ' + esc(S.open.motivo) : '') + '</div></li>';
+  rows.forEach(s => { li += '<li><span class="t">' + s.ini.slice(0,5) + ' → ' + s.fin.slice(0,5) + '</span> · ' + dur(s.min) +
+    '<div class="m">' + esc(s.ubi) + ' → ' + esc(s.ubiFin) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div></li>'; });
+  if (comp > 0) li += '<li><span class="t">Compensación con bolsa</span> · ' + dur(comp) + '</li>';
+  $('list').innerHTML = li || '<li class="m">Aún no hay fichajes hoy.</li>';
+
+  // Estado de sincronización
+  const sy = $('sync');
+  if (!S.url) { sy.textContent = 'sin configurar'; sy.className = 'pill pend'; }
+  else if (S.queue.length) { sy.textContent = S.queue.length + ' pendiente' + (S.queue.length > 1 ? 's' : ''); sy.className = 'pill pend'; }
+  else { sy.textContent = 'sincronizado'; sy.className = 'pill ok'; }
+}
+function esc(s){ return String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- Eventos ---------- */
+$('toggle').onclick = toggle;
+$('compBtn').onclick = compensar;
+$('cfgBtn').onclick = () => { $('url').value = S.url; $('tok').value = S.token; $('dlg').showModal(); };
+$('cancel').onclick = () => $('dlg').close();
+$('save').onclick = () => { S.url = $('url').value.trim(); S.token = $('tok').value.trim(); persist(); $('dlg').close(); flush(); };
+window.addEventListener('online', flush);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); flush(); } });
+setInterval(render, 1000);
+render();
+if (!S.url) $('cfgBtn').click(); else flush();
+</script>
+</body>
+</html>
