@@ -215,9 +215,14 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   <hr>
   <h2>Conexión con Google</h2>
   <label for="url">URL de la aplicación web de Apps Script (termina en /exec)</label>
-  <input type="url" id="url" placeholder="https://script.google.com/macros/s/…/exec">
+  <div style="display:flex;gap:8px">
+    <input type="url" id="url" placeholder="https://script.google.com/macros/s/…/exec">
+    <button class="icon-btn" id="pasteBtn" type="button" style="flex:none">Pegar</button>
+  </div>
   <label for="tok" style="margin-top:12px">Token (solo si lo has definido en el script)</label>
   <input type="text" id="tok" autocomplete="off">
+  <button class="sec-btn" id="shareCfg" type="button" hidden>Compartir enlace de configuración</button>
+  <div class="m" id="shareInfo" style="margin-top:6px" hidden>Envíatelo a ti mismo o a otro móvil: al abrir el enlace la app queda configurada sin escribir nada.</div>
 
   <div style="display:flex;gap:8px;margin-top:16px">
     <button class="sec-btn" style="margin:0" id="cancel">Cancelar</button>
@@ -660,6 +665,7 @@ function openCfg(){
   $('jlist').innerHTML = list.length
     ? '<div class="m" style="margin-bottom:4px">Historial de jornadas</div>' + list.map(j => '<div>Desde ' + j.desde.split('-').reverse().join('/') + ': <b>' + dur(j.min) + '</b></div>').join('')
     : '';
+  $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
   $('lockChk').checked = lockWanted() && BIO_OK;
   $('lockChk').disabled = !BIO_OK;
   $('lockInfo').textContent = BIO_OK
@@ -761,6 +767,40 @@ async function boot(){
   if (lockWanted() && !BIO_OK) $('err').textContent = 'Aviso: este navegador no admite huella/rostro; la app queda sin bloqueo.';
   started = true; afterUnlock();
 }
+
+/* ---------- Configuración rápida ---------- */
+// Opcional: escribe aquí la URL /exec (y el token si lo usas) para que la app venga ya configurada.
+// OJO: si publicas este archivo en un repositorio público, cualquiera que lo vea podrá leer y escribir en tu hoja.
+const DEFAULT_URL = '';
+const DEFAULT_TOKEN = '';
+
+(function configFromLink(){
+  try {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const u = h.get('u');
+    if (u && /^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) {
+      S.url = u;
+      if (h.get('t')) S.token = h.get('t');
+      persist();
+      history.replaceState(null, '', location.pathname + location.search); // quita la URL de la barra de direcciones
+    }
+  } catch (e) {}
+  if (!S.url && DEFAULT_URL) { S.url = DEFAULT_URL; if (DEFAULT_TOKEN) S.token = DEFAULT_TOKEN; persist(); }
+})();
+
+$('pasteBtn').onclick = async () => {
+  try {
+    const t = (await navigator.clipboard.readText()).trim();
+    if (t) $('url').value = t;
+  } catch (e) { $('url').focus(); }
+};
+$('shareCfg').onclick = async () => {
+  const link = location.origin + location.pathname + '#u=' + S.url + (S.token ? '&t=' + encodeURIComponent(S.token) : '');
+  try {
+    if (navigator.share) await navigator.share({ title:'BayaHoras', text:'Configuración de BayaHoras', url:link });
+    else { await navigator.clipboard.writeText(link); $('shareInfo').textContent = 'Enlace copiado. Pégalo donde quieras enviártelo.'; }
+  } catch (e) {}
+};
 
 /* ---------- Arranque ---------- */
 function renderAll(){ renderHoy(); if (TAB === 'hist') renderHist(); if (TAB === 'vac') renderVac(); }
