@@ -98,6 +98,13 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 #lock .box{max-width:360px;width:100%;text-align:center}
 #lock .logo{width:84px;height:84px;border-radius:22px;background:var(--acc);color:var(--acc-txt);font-size:36px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
 .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:14px;margin-top:14px;font-family:inherit}
+.cal button.fest{background:rgba(180,83,9,.16);border-color:var(--warn);color:var(--warn);font-weight:700}
+.cal button.adj{box-shadow:inset 0 -4px 0 var(--acc)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}
+select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:16px;font-family:inherit}
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.mrow:first-child{border-top:0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -160,15 +167,27 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   <!-- VACACIONES -->
   <div id="v-vac" hidden>
     <section class="card">
+      <div class="seg" id="vmode" style="margin-bottom:12px">
+        <button data-m="vac" class="on">Vacaciones</button><button data-m="adj">Horas del día</button><button data-m="fest">Festivos</button>
+      </div>
       <div class="yearbar"><button class="icon-btn" id="mPrev" aria-label="Mes anterior">‹</button><b id="mLbl" style="text-transform:capitalize"></b><button class="icon-btn" id="mNext" aria-label="Mes siguiente">›</button></div>
       <div class="cal-h"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
       <div class="cal" id="cal"></div>
+      <div class="legend">
+        <span><i style="background:var(--vac)"></i>Vacaciones</span>
+        <span><i style="background:rgba(180,83,9,.5)"></i>Festivo</span>
+        <span><i style="background:var(--acc)"></i>Jornada reducida</span>
+      </div>
       <button class="sec-btn" id="rangeBtn">Seleccionar rango</button>
-      <div class="m" id="rangeHint" style="margin-top:8px" hidden>Toca el primer y el último día del rango (solo se marcan días de lunes a viernes).</div>
+      <div class="m" id="vacHint" style="margin-top:8px"></div>
     </section>
     <section class="card">
       <h2>Resumen</h2>
       <div id="vacSum" style="font-size:14px"></div>
+    </section>
+    <section class="card">
+      <h2>Festivos y días especiales del mes</h2>
+      <div id="monthList"></div>
     </section>
   </div>
 </main>
@@ -193,6 +212,26 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 </div>
 <label id="hapt" aria-hidden="true" style="position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none"><input type="checkbox" switch tabindex="-1"></label>
 
+<dialog id="adjDlg">
+  <h1 id="adjTitle" style="margin-bottom:4px;text-transform:capitalize"></h1>
+  <div class="m" id="adjNormal" style="margin-bottom:12px"></div>
+  <label for="adjH">Horas que trabajarás ese día (0 si no trabajas)</label>
+  <input type="number" id="adjH" step="0.25" min="0" max="24" inputmode="decimal">
+  <label for="adjMode" style="margin-top:12px">Las horas que faltan…</label>
+  <select id="adjMode">
+    <option value="just">Son una ausencia justificada (no afecta a la bolsa)</option>
+    <option value="bolsa">Se descuentan de mi bolsa de horas</option>
+  </select>
+  <label for="adjMot" style="margin-top:12px">Motivo (opcional)</label>
+  <input type="text" id="adjMot" placeholder="Ej.: cita médica, asunto personal…" autocomplete="off">
+  <div class="note" id="adjInfo"></div>
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <button class="sec-btn" style="margin:0" id="adjCancel">Cancelar</button>
+    <button class="main-btn" style="margin:0;padding:14px;font-size:16px" id="adjSave">Guardar</button>
+  </div>
+  <button class="linkbtn" id="adjDel" hidden>Quitar este ajuste</button>
+</dialog>
+
 <dialog id="dlg">
   <h1 style="margin-bottom:12px">Ajustes</h1>
 
@@ -204,6 +243,17 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   </div>
   <div class="m" style="margin-top:8px">El cambio solo afecta a los días desde esa fecha; los anteriores conservan su jornada.</div>
   <div id="jlist" style="margin-top:10px;font-size:13px"></div>
+
+  <hr>
+  <h2>Centro de trabajo (Andalucía)</h2>
+  <label for="prov">Provincia</label>
+  <select id="prov"></select>
+  <label for="muni" style="margin-top:12px">Municipio</label>
+  <input type="text" id="muni" list="munis" placeholder="Escribe el municipio" autocomplete="off">
+  <datalist id="munis"></datalist>
+  <button class="sec-btn" id="loadFest" type="button">Cargar festivos</button>
+  <div class="m" id="festInfo" style="margin-top:6px"></div>
+  <div class="m" style="margin-top:6px">Los festivos aparecen en el calendario de vacaciones. Datos abiertos de la <a href="https://www.juntadeandalucia.es/datosabiertos/portal.html" target="_blank" rel="noopener">Junta de Andalucía</a> (calendario de días inhábiles); si hay dudas, consulta el calendario oficial.</div>
 
   <hr>
   <h2>Seguridad</h2>
@@ -248,7 +298,7 @@ const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (
 
 /* ---------- Estado ---------- */
 const KEY = 'fichaje.v1';
-let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'' };
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{} };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 (function prune(){
   const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
@@ -264,10 +314,21 @@ function baseTarget(f){
   S.jornadas.slice().sort((a, b) => a.desde < b.desde ? -1 : 1).forEach(j => { if (j.desde <= f) t = j.min; });
   return t;
 }
-function targetFor(f){
+// Jornada normal del día (sin ajuste): 0 en fin de semana, vacaciones o festivo
+function baseDay(f){
   const dw = parseD(f).getDay();
-  if (dw === 0 || dw === 6 || VAC.has(f)) return 0;
+  if (dw === 0 || dw === 6 || VAC.has(f) || S.fest[f]) return 0;
   return baseTarget(f);
+}
+// Jornada efectiva: la normal o, si ese día tiene ajuste, las horas indicadas
+function targetFor(f){
+  const b = baseDay(f), a = S.aj[f];
+  return (a && b > 0) ? Math.min(b, a.min) : b;
+}
+// Minutos que se descuentan de la bolsa por un día con jornada reducida "con cargo a bolsa"
+function shortfall(f){
+  const a = S.aj[f];
+  return (a && a.compensa) ? Math.max(0, baseDay(f) - a.min) : 0;
 }
 function compFor(f){ return Math.max((S.compSrv && S.compSrv[f]) || 0, S.comp[f] || 0); }
 
@@ -285,7 +346,7 @@ function dayMap(y){
 }
 
 function rangeStats(a, b, map){
-  let worked = 0, exp = 0, expTD = 0, vac = 0;
+  let worked = 0, exp = 0, expTD = 0, vac = 0, fest = 0;
   const today = ymd(new Date());
   for (let d = parseD(a); ymd(d) <= b; d.setDate(d.getDate() + 1)) {
     const f = ymd(d), dw = d.getDay(), wk = dw > 0 && dw < 6;
@@ -293,10 +354,11 @@ function rangeStats(a, b, map){
     worked += compFor(f);
     if (wk) {
       if (VAC.has(f)) vac++;
-      else { const t = baseTarget(f); exp += t; if (f <= today) expTD += t; }
+      else if (S.fest[f]) fest++;
+      else { const t = targetFor(f); exp += t; if (f <= today) expTD += t; }
     }
   }
-  return { worked, exp, expTD, vac };
+  return { worked, exp, expTD, vac, fest };
 }
 
 function isoWeek(d){
@@ -331,6 +393,9 @@ async function fetchData(y){
   S.jornadas = j.jornadas || [];
   S.vac = j.vacaciones || [];
   S.compSrv = j.compensaciones || {};
+  if (Array.isArray(j.festivos)) { S.fest = {}; j.festivos.forEach(x => { S.fest[x.fecha] = { nombre:x.nombre, ambito:x.ambito }; }); }
+  if (Array.isArray(j.ajustes)) { S.aj = {}; j.ajustes.forEach(x => { S.aj[x.fecha] = { min:x.min, compensa:!!x.compensa, motivo:x.motivo || '' }; }); }
+  if (j.centro) S.centro = j.centro;
   syncVac();
   S.cache[y] = { fichajes: j.fichajes || [] };
   Object.keys(S.cache).sort().slice(0, -4).forEach(k => delete S.cache[k]);
@@ -419,8 +484,8 @@ function renderHoy(){
   $('barFill').className = total > target ? 'over' : '';
   $('pct').textContent = target > 0
     ? Math.round(total / target * 100) + '% de la jornada' + (comp > 0 ? ' (incluye ' + dur(comp) + ' de bolsa)' : '')
-    : (VAC.has(f) ? 'Hoy es día de vacaciones' : 'Día no laborable');
-  $('jor').textContent = target > 0 ? 'Jornada: ' + dur(target) : 'Sin jornada hoy';
+    : (VAC.has(f) ? 'Hoy es día de vacaciones' : (S.fest[f] ? 'Hoy es festivo: ' + S.fest[f].nombre : 'Día no laborable'));
+  $('jor').textContent = target > 0 ? (S.aj[f] ? 'Hoy: ' + dur(target) + ' (reducida)' : 'Jornada: ' + dur(target)) : 'Sin jornada hoy';
 
   const t = $('toggle');
   t.textContent = S.open ? 'Finalizar' : 'Iniciar';
@@ -429,11 +494,15 @@ function renderHoy(){
 
   // Bolsa
   const extraHoy = Math.max(0, w - target);
-  $('bolsa').textContent = dur(S.bolsa + extraHoy);
+  const sf = shortfall(f);
+  const saldo = S.bolsa - sf + extraHoy;
+  $('bolsa').textContent = (saldo < 0 ? '−' : '') + dur(Math.abs(saldo));
   const partes = [];
   if (S.bolsa > 0) partes.push(dur(S.bolsa) + ' de días anteriores');
+  if (S.bolsa < 0) partes.push('debes ' + dur(-S.bolsa) + ' de días anteriores');
   if (extraHoy > 0) partes.push(dur(extraHoy) + ' generadas hoy');
-  $('bolsaDetalle').textContent = partes.length ? partes.join(' + ') : 'Sin bolsa acumulada';
+  if (sf > 0) partes.push('−' + dur(sf) + ' por la jornada reducida de hoy');
+  $('bolsaDetalle').textContent = partes.length ? partes.join(' · ') : 'Sin bolsa acumulada';
 
   // Propuesta de salida
   const rem = Math.max(0, target - total);
@@ -496,6 +565,7 @@ function statsLine(st, today){
   let s = 'Trabajadas <b>' + dur(st.worked) + '</b> · Esperadas <b>' + dur(st.exp) + '</b>';
   if (st.expTD < st.exp && st.expTD > 0) s += ' (hasta hoy ' + dur(st.expTD) + ')';
   if (st.vac) s += ' · Vacaciones ' + st.vac + ' día' + (st.vac > 1 ? 's' : '');
+  if (st.fest) s += ' · Festivos ' + st.fest;
   return s;
 }
 
@@ -551,12 +621,16 @@ function renderHist(){
          '<div class="m" style="margin-bottom:8px">' + statsLine(st) + '</div>';
     let list = '';
     for (let d = parseD(flt.to); ymd(d) >= flt.from; d.setDate(d.getDate() - 1)) {
-      const f = ymd(d), dm = map[f], c = compFor(f), vac = VAC.has(f);
-      if (!dm && !c && !vac) continue;
+      const f = ymd(d), dm = map[f], c = compFor(f), vac = VAC.has(f), fes = S.fest[f], adj = S.aj[f], dw = d.getDay();
+      if (!dm && !c && !vac && !(fes && dw > 0 && dw < 6) && !adj) continue;
       const name = '<span class="dname">' + d.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }) + '</span>';
-      if (!dm && !c) { list += '<div class="day-static">' + name + '<span class="chip vac">Vacaciones</span></div>'; continue; }
+      if (!dm && !c) {
+        const tag = vac ? 'Vacaciones' : (fes ? 'Festivo · ' + esc(fes.nombre) : 'Jornada reducida · ' + dur(adj.min));
+        list += '<div class="day-static">' + name + '<span class="chip vac">' + tag + '</span></div>'; continue;
+      }
       const w = (dm ? dm.min : 0) + c;
-      const right = (vac ? '<span class="chip vac">Vacaciones</span> ' : '') + dur(w) + ' ' + diffChip(w - targetFor(f));
+      const right = (vac ? '<span class="chip vac">Vacaciones</span> ' : '') + (fes ? '<span class="chip vac">Festivo</span> ' : '') +
+                    (adj ? '<span class="chip vac">Reducida</span> ' : '') + dur(w) + ' ' + diffChip(w - targetFor(f));
       let body = '';
       (dm ? dm.segs : []).slice().sort((a, b) => a.ini < b.ini ? -1 : 1).forEach(s => {
         body += '<div class="si"><div class="t">' + s.ini.slice(0,5) + ' → ' + (s.open ? 'en curso' : (s.fin ? s.fin.slice(0,5) : 'sin cerrar')) +
@@ -585,35 +659,58 @@ $('hmode').addEventListener('click', e => {
 $('yPrev').onclick = () => { H.y--; H.filter = null; renderHist(); loadYear(H.y); };
 $('yNext').onclick = () => { H.y++; H.filter = null; renderHist(); loadYear(H.y); };
 
-/* ---------- Vista VACACIONES ---------- */
-let V = { y:NOW0.getFullYear(), m:NOW0.getMonth(), range:false, start:null };
+/* ---------- Vista VACACIONES / FESTIVOS / HORAS DEL DÍA ---------- */
+let V = { y:NOW0.getFullYear(), m:NOW0.getMonth(), range:false, start:null, mode:'vac', msg:'' };
+const AMBITO = { nacional:'Nacional', autonomico:'Andalucía', provincial:'Provincial', local:'Local', manual:'Manual' };
+const fechaCorta = f => parseD(f).toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' });
+const fechaLarga = f => parseD(f).toLocaleDateString('es-ES', { weekday:'long', day:'numeric', month:'long' });
 
 function renderVac(){
   $('mLbl').textContent = MESES[V.m] + ' ' + V.y;
+  document.querySelectorAll('#vmode button').forEach(b => b.classList.toggle('on', b.dataset.m === V.mode));
   const first = new Date(V.y, V.m, 1), off = (first.getDay() + 6) % 7, n = new Date(V.y, V.m + 1, 0).getDate();
   const today = ymd(new Date());
   let h = '';
   for (let i = 0; i < off; i++) h += '<span></span>';
   for (let d = 1; d <= n; d++) {
     const f = V.y + '-' + pad(V.m + 1) + '-' + pad(d), dw = new Date(V.y, V.m, d).getDay(), we = dw === 0 || dw === 6;
-    const cls = [we ? 'we' : '', VAC.has(f) ? 'vac' : '', f === today ? 'today' : '', V.start === f ? 'start' : ''].join(' ');
+    const cls = [we ? 'we' : '', VAC.has(f) ? 'vac' : '', (S.fest[f] && !we) ? 'fest' : '', S.aj[f] ? 'adj' : '', f === today ? 'today' : '', V.start === f ? 'start' : ''].join(' ');
     h += '<button class="' + cls + '" data-f="' + f + '"' + (we ? ' disabled' : '') + '>' + d + '</button>';
   }
   $('cal').innerHTML = h;
+  $('rangeBtn').hidden = V.mode !== 'vac';
   $('rangeBtn').textContent = V.range ? 'Cancelar selección de rango' : 'Seleccionar rango';
-  $('rangeHint').hidden = !V.range;
+  const hints = {
+    vac: V.range ? 'Toca el primer y el último día del rango (solo se marcan días laborables).' : 'Toca un día para marcarlo o desmarcarlo como vacaciones.',
+    adj: 'Toca un día laborable para indicar que no trabajarás la jornada completa.',
+    fest: 'Toca un día para añadir o quitar un festivo a mano (por si falta alguno).'
+  };
+  $('vacHint').textContent = V.msg || hints[V.mode];
 
   const mPrefix = V.y + '-' + pad(V.m + 1);
   const delAno = S.vac.filter(f => f.slice(0,4) == V.y).length;
   const delMes = S.vac.filter(f => f.slice(0,7) === mPrefix);
   let menos = 0;
-  delMes.forEach(f => { const dw = parseD(f).getDay(); if (dw > 0 && dw < 6) menos += baseTarget(f); });
+  delMes.forEach(f => { const dw = parseD(f).getDay(); if (dw > 0 && dw < 6 && !S.fest[f]) menos += baseTarget(f); });
   const st = rangeStats(mPrefix + '-01', mPrefix + '-' + pad(n), dayMap(V.y));
   $('vacSum').innerHTML =
     '<div>Días de vacaciones en ' + V.y + ': <b>' + delAno + '</b></div>' +
     '<div>En ' + MESES[V.m] + ': <b>' + delMes.length + '</b> día' + (delMes.length === 1 ? '' : 's') +
     (menos ? ' (reducen las horas del mes en <b>' + dur(menos) + '</b>)' : '') + '</div>' +
+    '<div>Festivos laborables en ' + MESES[V.m] + ': <b>' + st.fest + '</b></div>' +
     '<div style="margin-top:6px">Horas esperadas en ' + MESES[V.m] + ': <b>' + dur(st.exp) + '</b></div>';
+
+  const items = [];
+  Object.keys(S.fest).filter(f => f.slice(0,7) === mPrefix).forEach(f =>
+    items.push({ f, html:'<span class="chip vac">Festivo</span> ' + esc(S.fest[f].nombre) + ' <span class="m">· ' + (AMBITO[S.fest[f].ambito] || esc(S.fest[f].ambito)) + '</span>' }));
+  Object.keys(S.aj).filter(f => f.slice(0,7) === mPrefix).forEach(f => {
+    const a = S.aj[f];
+    items.push({ f, html:'<span class="chip vac">' + dur(a.min) + '</span> ' + (a.compensa ? 'con cargo a bolsa' : 'ausencia justificada') + (a.motivo ? ' <span class="m">· ' + esc(a.motivo) + '</span>' : '') });
+  });
+  items.sort((a, b) => a.f < b.f ? -1 : (a.f > b.f ? 1 : 0));
+  $('monthList').innerHTML = items.length
+    ? items.map(it => '<div class="mrow"><span class="dname">' + fechaCorta(it.f) + '</span><span style="text-align:right">' + it.html + '</span></div>').join('')
+    : '<div class="m">Sin festivos ni días especiales este mes.</div>';
 }
 
 function setVac(fechas, on){
@@ -624,24 +721,97 @@ function setVac(fechas, on){
   renderVac(); renderHoy(); if (TAB === 'hist') renderHist();
 }
 
-$('cal').addEventListener('click', e => {
-  const b = e.target.closest('button[data-f]'); if (!b || b.disabled) return;
-  const f = b.dataset.f;
+function setFest(f, on){
+  if (on) S.fest[f] = { nombre:'Festivo (manual)', ambito:'manual' }; else delete S.fest[f];
+  persist();
+  op({ a:'festivo', fecha:f, nombre:'Festivo (manual)', on });
+  renderVac(); renderHoy(); if (TAB === 'hist') renderHist();
+}
+
+function calTap(f){
+  V.msg = '';
+  if (V.mode === 'fest') { setFest(f, !S.fest[f]); return; }
+  if (V.mode === 'adj') { openAdj(f); return; }
+  // modo vacaciones
+  if (S.fest[f] && !VAC.has(f)) { V.msg = fechaLarga(f) + ': festivo (' + S.fest[f].nombre + '). No hace falta marcarlo como vacaciones.'; renderVac(); return; }
   if (V.range) {
     if (!V.start) { V.start = f; renderVac(); return; }
     const on = !VAC.has(V.start);
     let a = V.start, z = f; if (a > z) { const t = a; a = z; z = t; }
     const fechas = [];
-    for (let d = parseD(a); ymd(d) <= z; d.setDate(d.getDate() + 1)) { const dw = d.getDay(); if (dw > 0 && dw < 6) fechas.push(ymd(d)); }
+    for (let d = parseD(a); ymd(d) <= z; d.setDate(d.getDate() + 1)) {
+      const dw = d.getDay(), g = ymd(d);
+      if (dw > 0 && dw < 6 && !(on && S.fest[g])) fechas.push(g);
+    }
     V.start = null; V.range = false;
     setVac(fechas, on);
   } else {
     setVac([f], !VAC.has(f));
   }
+}
+
+$('cal').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f]'); if (!b || b.disabled) return;
+  calTap(b.dataset.f);
 });
-$('rangeBtn').onclick = () => { V.range = !V.range; V.start = null; renderVac(); };
-$('mPrev').onclick = () => { V.m--; if (V.m < 0) { V.m = 11; V.y--; } renderVac(); };
-$('mNext').onclick = () => { V.m++; if (V.m > 11) { V.m = 0; V.y++; } renderVac(); };
+$('vmode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  V.mode = b.dataset.m; V.range = false; V.start = null; V.msg = ''; renderVac();
+});
+$('rangeBtn').onclick = () => { V.range = !V.range; V.start = null; V.msg = ''; renderVac(); };
+$('mPrev').onclick = () => { V.m--; if (V.m < 0) { V.m = 11; V.y--; } V.msg = ''; renderVac(); };
+$('mNext').onclick = () => { V.m++; if (V.m > 11) { V.m = 0; V.y++; } V.msg = ''; renderVac(); };
+
+/* ---------- Jornada reducida de un día concreto ---------- */
+let ADJ = null;
+function openAdj(f){
+  const b = baseDay(f);
+  if (b <= 0) {
+    V.msg = fechaLarga(f) + ' no es laborable (fin de semana, vacaciones o festivo): no necesita ajuste.';
+    renderVac(); return;
+  }
+  ADJ = f;
+  const a = S.aj[f];
+  $('adjTitle').textContent = fechaLarga(f);
+  $('adjNormal').textContent = 'Jornada normal: ' + dur(b);
+  $('adjH').value = a ? a.min / 60 : '';
+  $('adjMode').value = a && a.compensa ? 'bolsa' : 'just';
+  $('adjMot').value = a ? a.motivo : '';
+  $('adjDel').hidden = !a;
+  updateAdjInfo();
+  $('adjDlg').showModal();
+}
+function updateAdjInfo(){
+  const b = baseDay(ADJ), info = $('adjInfo');
+  const h = parseFloat(String($('adjH').value).replace(',', '.'));
+  if (isNaN(h) || h < 0) { info.textContent = 'Indica cuántas horas trabajarás ese día.'; $('adjSave').disabled = true; return; }
+  const min = Math.round(h * 60);
+  if (min >= b) { info.textContent = 'Las horas deben ser menos que la jornada normal (' + dur(b) + ').'; $('adjSave').disabled = true; return; }
+  const falta = b - min;
+  let t = 'Faltan ' + dur(falta) + ' respecto a la jornada normal.';
+  if ($('adjMode').value === 'bolsa') {
+    t += ' Se descontarán de tu bolsa (saldo actual: ' + (S.bolsa < 0 ? '−' : '') + dur(Math.abs(S.bolsa)) + ').';
+    if (falta > Math.max(0, S.bolsa)) t += ' No alcanza: la bolsa quedaría en negativo.';
+  } else {
+    t += ' No afecta a la bolsa (ausencia justificada).';
+  }
+  info.textContent = t; $('adjSave').disabled = false;
+}
+$('adjH').oninput = updateAdjInfo;
+$('adjMode').onchange = updateAdjInfo;
+$('adjCancel').onclick = () => $('adjDlg').close();
+$('adjSave').onclick = () => {
+  const h = parseFloat(String($('adjH').value).replace(',', '.'));
+  const min = Math.round(h * 60), compensa = $('adjMode').value === 'bolsa', motivo = $('adjMot').value.trim();
+  S.aj[ADJ] = { min, compensa, motivo }; persist();
+  op({ a:'ajusteDia', fecha:ADJ, minutos:min, compensa, motivo });
+  $('adjDlg').close(); renderAll(); renderVac();
+};
+$('adjDel').onclick = () => {
+  delete S.aj[ADJ]; persist();
+  op({ a:'ajusteDia', fecha:ADJ, borrar:true });
+  $('adjDlg').close(); renderAll(); renderVac();
+};
 
 /* ---------- Pestañas ---------- */
 let TAB = 'hoy';
@@ -665,6 +835,10 @@ function openCfg(){
   $('jlist').innerHTML = list.length
     ? '<div class="m" style="margin-bottom:4px">Historial de jornadas</div>' + list.map(j => '<div>Desde ' + j.desde.split('-').reverse().join('/') + ': <b>' + dur(j.min) + '</b></div>').join('')
     : '';
+  $('prov').value = S.centro ? S.centro.prov : '';
+  $('muni').value = S.centro ? S.centro.nombre : '';
+  $('festInfo').textContent = S.centro ? 'Centro actual: ' + S.centro.nombre + ' (' + S.centro.provNombre + ').' : '';
+  if (S.centro) loadMunis();
   $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
   $('lockChk').checked = lockWanted() && BIO_OK;
   $('lockChk').disabled = !BIO_OK;
@@ -767,6 +941,131 @@ async function boot(){
   if (lockWanted() && !BIO_OK) $('err').textContent = 'Aviso: este navegador no admite huella/rostro; la app queda sin bloqueo.';
   started = true; afterUnlock();
 }
+
+/* ---------- Centro de trabajo y festivos (API de datos abiertos de la Junta de Andalucía) ---------- */
+const API_BASE = 'https://datos.juntadeandalucia.es/api/v0/work-calendar';
+const PROVS = [['ALMERÍA','Almería'],['CÁDIZ','Cádiz'],['CÓRDOBA','Córdoba'],['GRANADA','Granada'],['HUELVA','Huelva'],['JAÉN','Jaén'],['MÁLAGA','Málaga'],['SEVILLA','Sevilla']];
+let MUNIS = [];
+const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const titleCase = t => String(t).toLowerCase().replace(/(^|[\s\-(])(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|El|Y)\b/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
+const qs = o => Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
+const urlMunis = p => API_BASE + '/get/search_municipality?' + qs({ province:p });
+const urlSearch = (p, muni, y, type) => API_BASE + '/search?' + qs(Object.assign({ province:p }, muni ? { municipality:muni } : {}, { year:String(y), type, order_by:'date', mode:'ASC', format:'json', size:500 }));
+$('prov').innerHTML = '<option value="">Provincia…</option>' + PROVS.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('');
+
+// Descarga directa; si el navegador la bloquea, usa el script de Google como pasarela
+async function apiJSON(url){
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } catch (e) {
+    if (!S.url) throw e;
+    const r = await fetch(S.url + '?accion=proxy&url=' + encodeURIComponent(url) + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Error');
+    return j.data;
+  }
+}
+
+// Busca en cualquier parte del JSON los registros (objetos con "date"/"dateformat")
+function recordsOf(node, out){
+  if (Array.isArray(node)) { node.forEach(n => recordsOf(n, out)); return; }
+  if (node && typeof node === 'object') {
+    if ('date' in node || 'dateformat' in node) out.push(node);
+    else Object.values(node).forEach(v => recordsOf(v, out));
+  }
+}
+// Acepta ISO (2026-05-30), con hora/zona, dd/mm/yyyy o marca de tiempo
+function toISO(v){
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') { const d = new Date(v < 1e11 ? v * 1000 : v); return isNaN(d) ? null : ymd(d); }
+  const t = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(t)) { const d = new Date(t); return isNaN(d) ? null : ymd(d); }
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+  return null;
+}
+function toHolidays(json, ambito, y){
+  const recs = []; recordsOf(json, recs);
+  const out = [];
+  recs.forEach(r => {
+    const f = toISO(r.date) || toISO(r.dateformat);
+    if (!f || f.slice(0,4) !== String(y)) return;
+    out.push({ fecha:f, nombre:String(r.event || r.description || r.name || 'Festivo'), ambito });
+  });
+  return out;
+}
+// Lista de municipios: cadenas dentro de listas, o campos municipality/name/label/value
+function munList(node){
+  const out = new Set();
+  (function walk(n){
+    if (Array.isArray(n)) n.forEach(x => typeof x === 'string' ? out.add(x) : walk(x));
+    else if (n && typeof n === 'object') {
+      const v = n.municipality || n.name || n.label || n.value;
+      if (typeof v === 'string') out.add(v); else Object.values(n).forEach(walk);
+    }
+  })(node);
+  return Array.from(out).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+async function loadMunis(){
+  const p = $('prov').value;
+  $('munis').innerHTML = ''; MUNIS = [];
+  if (!p) return;
+  try {
+    MUNIS = munList(await apiJSON(urlMunis(p)));
+    $('munis').innerHTML = MUNIS.map(m => '<option value="' + esc(titleCase(m)) + '"></option>').join('');
+  } catch (e) {
+    $('festInfo').textContent = 'No se pudo cargar la lista de municipios: escribe el nombre del municipio.';
+  }
+}
+
+function applyFest(y, items){
+  Object.keys(S.fest).forEach(f => { if (f.slice(0,4) === String(y) && S.fest[f].ambito !== 'manual') delete S.fest[f]; });
+  items.forEach(it => { S.fest[it.fecha] = { nombre:it.nombre, ambito:it.ambito }; });
+}
+
+async function loadFestivos(){
+  const info = $('festInfo'), btn = $('loadFest');
+  const p = $('prov').value, txt = $('muni').value.trim();
+  if (!p || !txt) { info.textContent = 'Elige la provincia y escribe el municipio.'; return; }
+  const m = MUNIS.find(x => norm(x) === norm(txt));
+  const muni = m || txt.toUpperCase(), nombre = m ? titleCase(m) : txt;
+  const provNombre = (PROVS.find(x => x[0] === p) || [p, p])[1];
+  btn.disabled = true; info.textContent = 'Cargando festivos…';
+  const y0 = new Date().getFullYear(), res = [];
+  let localFallo = false, error = '';
+  for (const y of [y0, y0 + 1]) {
+    const mapa = new Map();
+    let laboral = [], local = [];
+    try {
+      laboral = toHolidays(await apiJSON(urlSearch(p, muni, y, 'LABORAL')), 'autonomico', y);
+      if (!laboral.length) laboral = toHolidays(await apiJSON(urlSearch(p, '', y, 'LABORAL')), 'autonomico', y);
+    } catch (e) { error = e.message; }
+    try { local = toHolidays(await apiJSON(urlSearch(p, muni, y, 'LOCAL')), 'local', y); } catch (e) { error = e.message; }
+    laboral.concat(local).forEach(h => { const prev = mapa.get(h.fecha); if (!prev || h.ambito === 'local') mapa.set(h.fecha, h); });
+    if (!mapa.size) continue;
+    if (!local.length && y === y0) localFallo = true;
+    const items = Array.from(mapa.values());
+    applyFest(y, items);
+    op({ a:'festivos', year:y, items });
+    res.push(y + ' (' + items.length + ')');
+  }
+  if (res.length) {
+    S.centro = { prov:p, provNombre, slug:muni, nombre };
+    op({ a:'centro', prov:p, provNombre, slug:muni, nombre });
+    persist();
+    info.textContent = 'Festivos cargados: ' + res.join(', ') + '.' +
+      (localFallo ? ' No hay fiestas locales publicadas para ' + nombre + ': revisa el nombre o añádelas a mano en Vacaciones > Festivos.' : '');
+    renderAll(); renderVac();
+  } else {
+    info.textContent = 'No se pudieron descargar los festivos' + (error ? ' (' + error + ')' : '') + '. Comprueba la conexión o añádelos a mano en Vacaciones > Festivos.';
+  }
+  btn.disabled = false;
+}
+$('prov').onchange = () => { $('muni').value = ''; loadMunis(); };
+$('loadFest').onclick = loadFestivos;
 
 /* ---------- Configuración rápida ---------- */
 // Opcional: escribe aquí la URL /exec (y el token si lo usas) para que la app venga ya configurada.
