@@ -974,33 +974,22 @@ async function boot(){
   started = true; afterUnlock();
 }
 
-/* ---------- Centro de trabajo y festivos (API de datos abiertos de la Junta de Andalucía) ---------- */
+/* ---------- Centro de trabajo y festivos (dataset abierto de la Junta de Andalucía) ---------- */
 const API_BASE = 'https://datos.juntadeandalucia.es/api/v0/work-calendar';
 const PROVS = [['ALMERÍA','Almería'],['CÁDIZ','Cádiz'],['CÓRDOBA','Córdoba'],['GRANADA','Granada'],['HUELVA','Huelva'],['JAÉN','Jaén'],['MÁLAGA','Málaga'],['SEVILLA','Sevilla']];
-let MUNIS = [];
+let MUNIS = [], DS = null;
 const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const titleCase = t => String(t).toLowerCase().replace(/(^|[\s\-(])(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|El|Y)\b/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
 const qs = o => Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
-const urlMunis = p => API_BASE + '/get/search_municipality?' + qs({ province:p });
-const urlSearch = (p, muni, y, type) => API_BASE + '/search?' + qs(Object.assign({ province:p }, muni ? { municipality:muni } : {}, { year:String(y), type, order_by:'date', mode:'ASC', format:'json', size:500 }));
 $('prov').innerHTML = '<option value="">Provincia…</option>' + PROVS.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('');
 
-// Descarga directa; si el navegador la bloquea, usa el script de Google como pasarela
-async function apiJSON(url){
-  try {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return await r.json();
-  } catch (e) {
-    if (!S.url) throw e;
-    const r = await fetch(S.url + '?accion=proxy&url=' + encodeURIComponent(url) + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'Error');
-    return j.data;
-  }
+// El dataset trae la fecha como número AAAAMMDD (p. ej. 20260421) y también como "2026-04-21T00:00:00Z"
+function isoOf(v){
+  const t = String(v == null ? '' : v).trim();
+  let m = t.match(/^(\d{4})(\d{2})(\d{2})$/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return null;
 }
-
-// Busca en cualquier parte del JSON los registros (objetos con "date"/"dateformat")
 function recordsOf(node, out){
   if (Array.isArray(node)) { node.forEach(n => recordsOf(n, out)); return; }
   if (node && typeof node === 'object') {
@@ -1008,37 +997,34 @@ function recordsOf(node, out){
     else Object.values(node).forEach(v => recordsOf(v, out));
   }
 }
-// Acepta ISO (2026-05-30), con hora/zona, dd/mm/yyyy o marca de tiempo
-function toISO(v){
-  if (v == null || v === '') return null;
-  if (typeof v === 'number') { const d = new Date(v < 1e11 ? v * 1000 : v); return isNaN(d) ? null : ymd(d); }
-  const t = String(v).trim();
-  if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(t)) { const d = new Date(t); return isNaN(d) ? null : ymd(d); }
-  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
-  m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
-  return null;
+// "event" siempre vale VEVENT: el nombre está en "description"
+function holidayName(tipo, desc){
+  if (tipo === 'LOCAL') return 'Fiesta local';
+  if (/^FIESTA LABORAL/i.test(desc)) return 'Fiesta laboral';
+  return titleCase(desc);
 }
-function toHolidays(json, ambito, y){
-  const recs = []; recordsOf(json, recs);
+
+// Descarga una vez el dataset completo (≈2 MB) con todos los años y municipios
+async function getDataset(){
+  if (DS) return DS;
+  const r = await fetch(API_BASE + '/all?format=json');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const recs = []; recordsOf(await r.json(), recs);
   const out = [];
-  recs.forEach(r => {
-    const f = toISO(r.date) || toISO(r.dateformat);
-    if (!f || f.slice(0,4) !== String(y)) return;
-    out.push({ fecha:f, nombre:String(r.event || r.description || r.name || 'Festivo'), ambito });
+  recs.forEach(x => {
+    const f = isoOf(x.date) || isoOf(x.dateformat); if (!f) return;
+    out.push({ f, tipo:String(x.type || '').toUpperCase(), prov:String(x.province || ''), muni:String(x.municipality || ''), desc:String(x.description || '') });
   });
-  return out;
+  if (!out.length) throw new Error('formato inesperado');
+  return (DS = out);
 }
-// Lista de municipios: cadenas dentro de listas, o campos municipality/name/label/value
-function munList(node){
-  const out = new Set();
-  (function walk(n){
-    if (Array.isArray(n)) n.forEach(x => typeof x === 'string' ? out.add(x) : walk(x));
-    else if (n && typeof n === 'object') {
-      const v = n.municipality || n.name || n.label || n.value;
-      if (typeof v === 'string') out.add(v); else Object.values(n).forEach(walk);
-    }
-  })(node);
-  return Array.from(out).sort((a, b) => a.localeCompare(b, 'es'));
+// Alternativa si el navegador no puede descargarlo (CORS): lo hace el script de Google y devuelve solo lo necesario
+async function viaScript(accion, params){
+  if (!S.url) throw new Error('sin conexión con la hoja');
+  const r = await fetch(S.url + '?accion=' + accion + '&' + qs(params) + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'error');
+  return j.items;
 }
 
 async function loadMunis(){
@@ -1046,7 +1032,10 @@ async function loadMunis(){
   $('munis').innerHTML = ''; MUNIS = [];
   if (!p) return;
   try {
-    MUNIS = munList(await apiJSON(urlMunis(p)));
+    let list;
+    try { const ds = await getDataset(); list = Array.from(new Set(ds.filter(r => r.tipo === 'LOCAL' && norm(r.prov) === norm(p)).map(r => r.muni))); }
+    catch (e) { list = await viaScript('municipiosAll', { prov:p }); }
+    MUNIS = list.filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
     $('munis').innerHTML = MUNIS.map(m => '<option value="' + esc(titleCase(m)) + '"></option>').join('');
   } catch (e) {
     $('festInfo').textContent = 'No se pudo cargar la lista de municipios: escribe el nombre del municipio.';
@@ -1065,45 +1054,35 @@ async function loadFestivos(){
   const m = MUNIS.find(x => norm(x) === norm(txt));
   const muni = m || txt.toUpperCase(), nombre = m ? titleCase(m) : txt;
   const provNombre = (PROVS.find(x => x[0] === p) || [p, p])[1];
-  btn.disabled = true; info.textContent = 'Cargando festivos…';
-  const y0 = new Date().getFullYear(), res = [];
-  let localFallo = false, error = '';
-  for (const y of [y0, y0 + 1]) {
-    const mapa = new Map();
-    let laboral = [], local = [];
-    try {
-      laboral = toHolidays(await apiJSON(urlSearch(p, muni, y, 'LABORAL')), 'autonomico', y);
-      if (!laboral.length) laboral = toHolidays(await apiJSON(urlSearch(p, '', y, 'LABORAL')), 'autonomico', y);
-    } catch (e) { error = e.message; }
-    try { local = toHolidays(await apiJSON(urlSearch(p, muni, y, 'LOCAL')), 'local', y); } catch (e) { error = e.message; }
-    laboral.concat(local).forEach(h => { const prev = mapa.get(h.fecha); if (!prev || h.ambito === 'local') mapa.set(h.fecha, h); });
-    if ((!mapa.size || !local.length) && S.url) { // alternativa: el script filtra el dataset completo de la Junta
-      try {
-        const r = await fetch(S.url + '?accion=festivosAll&prov=' + encodeURIComponent(p) + '&muni=' + encodeURIComponent(muni) + '&year=' + y + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
-        const j = await r.json();
-        if (j.ok) {
-          (j.items || []).forEach(h => { const prev = mapa.get(h.fecha); if (!prev || h.ambito === 'local') mapa.set(h.fecha, h); });
-          local = (j.items || []).filter(h => h.ambito === 'local');
-        }
-      } catch (e) {}
-    }
-    if (!mapa.size) continue;
-    if (!local.length && y === y0) localFallo = true;
-    const items = Array.from(mapa.values());
-    applyFest(y, items);
-    op({ a:'festivos', year:y, items });
-    res.push(y + ' (' + items.length + ')');
+  btn.disabled = true; info.textContent = 'Descargando festivos…';
+  let items = [];
+  try {
+    const ds = await getDataset();
+    const map = new Map();
+    ds.forEach(r => {
+      if (r.tipo === 'LABORAL' || (r.tipo === 'LOCAL' && norm(r.prov) === norm(p) && norm(r.muni) === norm(muni))) {
+        const it = { fecha:r.f, nombre:holidayName(r.tipo, r.desc), ambito:r.tipo === 'LOCAL' ? 'local' : 'autonomico' };
+        const prev = map.get(it.fecha); if (!prev || it.ambito === 'local') map.set(it.fecha, it);
+      }
+    });
+    items = Array.from(map.values());
+  } catch (e) {
+    try { items = await viaScript('festivosAll', { prov:p, muni }); }
+    catch (e2) { info.textContent = 'No se pudieron descargar los festivos (' + e2.message + '). Comprueba la conexión o añádelos a mano en Vacaciones > Festivos.'; btn.disabled = false; return; }
   }
-  if (res.length) {
-    S.centro = { prov:p, provNombre, slug:muni, nombre };
-    op({ a:'centro', prov:p, provNombre, slug:muni, nombre });
-    persist();
-    info.textContent = 'Festivos cargados: ' + res.join(', ') + '.' +
-      (localFallo ? ' No hay fiestas locales publicadas para ' + nombre + ': revisa el nombre o añádelas a mano en Vacaciones > Festivos.' : '');
-    renderAll(); renderVac();
-  } else {
-    info.textContent = 'No se pudieron descargar los festivos' + (error ? ' (' + error + ')' : '') + '. Comprueba la conexión o añádelos a mano en Vacaciones > Festivos.';
+  if (!items.some(i => i.ambito === 'local')) {
+    info.textContent = 'No hay fiestas locales publicadas para "' + nombre + '" en ' + provNombre + ': elige el municipio de la lista.';
+    btn.disabled = false; return;
   }
+  const porAnio = {};
+  items.forEach(i => { const y = i.fecha.slice(0, 4); (porAnio[y] = porAnio[y] || []).push(i); });
+  const anios = Object.keys(porAnio).sort();
+  anios.forEach(y => { applyFest(y, porAnio[y]); op({ a:'festivos', year:Number(y), items:porAnio[y] }); });
+  S.centro = { prov:p, provNombre, slug:muni, nombre };
+  op({ a:'centro', prov:p, provNombre, slug:muni, nombre });
+  persist();
+  info.textContent = 'Festivos cargados para ' + nombre + ': ' + anios.map(y => y + ' (' + porAnio[y].length + ')').join(', ') + '.';
+  renderAll(); renderVac();
   btn.disabled = false;
 }
 $('prov').onchange = () => { $('muni').value = ''; loadMunis(); };
