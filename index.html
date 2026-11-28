@@ -105,6 +105,9 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:16px;font-family:inherit}
 .mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .mrow:first-child{border-top:0}
+#alarmBanner{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:120;background:var(--warn);color:var(--acc-txt);
+  border-radius:14px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#alarmBanner button{background:var(--acc-txt);color:var(--warn);border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:15px;font-family:inherit;flex:none}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -201,6 +204,8 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Vacaciones</button>
 </nav>
 
+<div id="alarmBanner" hidden role="alert"><span id="alarmMsg"></span><button id="alarmStop" type="button">Silenciar</button></div>
+
 <div id="lock" hidden>
   <div class="box">
     <div class="logo">BH</div>
@@ -256,6 +261,29 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   <div class="m" style="margin-top:6px">Los festivos aparecen en el calendario de vacaciones. Datos abiertos de la <a href="https://www.juntadeandalucia.es/datosabiertos/portal.html" target="_blank" rel="noopener">Junta de Andalucía</a> (calendario de días inhábiles); si hay dudas, consulta el calendario oficial.</div>
 
   <hr>
+  <h2>Alarma de fin de jornada</h2>
+  <label for="alMin">Avisar cuando falten</label>
+  <select id="alMin">
+    <option value="0">Alarma desactivada</option>
+    <option value="30">30 minutos</option>
+    <option value="15">15 minutos</option>
+    <option value="10">10 minutos</option>
+    <option value="5">5 minutos</option>
+  </select>
+  <label style="margin-top:12px">Sonido de la alarma (archivo .mp3)</label>
+  <div style="display:flex;gap:8px">
+    <button class="icon-btn" id="alPick" type="button" style="flex:1">Elegir archivo…</button>
+    <button class="icon-btn" id="alTest" type="button">Probar</button>
+    <button class="icon-btn" id="alDel" type="button">Quitar</button>
+  </div>
+  <input type="file" id="alFile" accept="audio/mpeg,.mp3,audio/*" hidden>
+  <div class="m" id="alName" style="margin-top:6px"></div>
+  <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:12px 0 0">
+    <input type="checkbox" id="alWake" style="width:22px;height:22px;flex:none"> Mantener la pantalla encendida mientras trabajo
+  </label>
+  <div class="m" style="margin-top:6px">El aviso se calcula sobre la hora de salida propuesta (con tu bolsa a favor, si la hay). Suena solo con la app abierta: si el móvil se bloquea o la app pasa a segundo plano, el navegador puede impedirlo. Mantener la pantalla encendida lo evita, pero gasta más batería.</div>
+
+  <hr>
   <h2>Seguridad</h2>
   <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:0">
     <input type="checkbox" id="lockChk" style="width:22px;height:22px;flex:none"> Pedir huella o reconocimiento facial al abrir
@@ -298,7 +326,7 @@ const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (
 
 /* ---------- Estado ---------- */
 const KEY = 'fichaje.v1';
-let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{} };
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 (function prune(){
   const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
@@ -426,6 +454,7 @@ async function flush(){
 /* ---------- Acciones de fichaje ---------- */
 async function toggle(){
   const b = $('toggle'); b.disabled = true;
+  primeAudio(); // los navegadores solo permiten sonar después de un toque del usuario
   const canVib = typeof navigator.vibrate === 'function';
   const wasOpen = !!S.open;
   if (!canVib) { try { $('hapt').click(); } catch (e) {} } // iOS: toque háptico al pulsar (mejor esfuerzo)
@@ -448,6 +477,8 @@ async function toggle(){
   }
   b.disabled = false; b.textContent = prev;
   if (canVib) { try { navigator.vibrate(wasOpen ? [60, 60, 60] : 80); } catch (e) {} } // 1 pulso al iniciar, 2 al finalizar
+  if (wasOpen) stopRing();
+  syncWake();
   renderAll();
 }
 
@@ -505,27 +536,26 @@ function renderHoy(){
   $('bolsaDetalle').textContent = partes.length ? partes.join(' · ') : 'Sin bolsa acumulada';
 
   // Propuesta de salida
-  const rem = Math.max(0, target - total);
+  const x = exitInfo(now);
   const card = $('planCard'), cb = $('compBtn');
   cb.hidden = true;
-  if (day.segs.length || S.open) {
+  if (day.segs.length || S.open || x.target > 0) {
     card.hidden = false;
     let html = '';
-    if (target === 0) {
+    if (x.target === 0) {
       html = 'Hoy no hay jornada: todo el tiempo trabajado se suma a tu bolsa de horas.';
-    } else if (rem <= 0) {
-      html = 'Jornada completa. Puedes salir ya.' + (extraHoy > 0 ? ' Cada minuto extra suma a tu bolsa.' : '');
+    } else if (x.rem <= 0) {
+      html = '<div class="big">Jornada completa</div><div class="m">Puedes salir ya.' + (extraHoy > 0 ? ' Cada minuto extra suma a tu bolsa.' : '') + '</div>';
     } else {
-      const base = new Date(now.getTime() + rem * 60000);
-      html = 'Salida normal: <b>' + hm(base) + '</b> (faltan ' + dur(rem) + ')';
-      if (S.bolsa > 0) {
-        const use = Math.min(S.bolsa, rem);
-        const early = new Date(now.getTime() + (rem - use) * 60000);
-        html += '<div class="note">Con tu bolsa puedes salir antes: <b>' + (rem - use <= 0 ? 'ahora' : hm(early)) +
-                '</b>, compensando <b>' + dur(use) + '</b>.</div>';
-        if (!S.open) { cb.hidden = false; cb.textContent = 'Cerrar jornada compensando ' + dur(use) + ' de bolsa'; }
+      html = '<div class="big">Salida propuesta: ' + (x.remProp <= 0 ? 'ahora' : hm(x.prop)) + '</div>';
+      if (x.use > 0) {
+        html += '<div class="m">Con tu bolsa a favor compensas ' + dur(x.use) + '. Sin bolsa saldrías a las ' + hm(x.normal) + '.</div>';
+        if (!S.open && day.segs.length) { cb.hidden = false; cb.textContent = 'Cerrar jornada compensando ' + dur(x.use) + ' de bolsa'; }
+      } else {
+        html += '<div class="m">Faltan ' + dur(x.rem) + ' para completar la jornada de ' + dur(x.target) + '.</div>';
       }
-      if (S.open) html += '<div class="m" style="margin-top:8px">Calculado como si siguieras trabajando sin pausas desde ahora.</div>';
+      html += '<div class="m" style="margin-top:6px">' + (S.open ? 'Calculada como si siguieras trabajando sin pausas.' : 'Calculada como si empezaras o retomaras el trabajo ahora.') + '</div>';
+      if (S.alarm.min) html += '<div class="m">Alarma: ' + S.alarm.min + ' min antes de esa hora.</div>';
     }
     $('plan').innerHTML = html;
   } else {
@@ -548,6 +578,7 @@ function renderHoy(){
   if (!S.url) { sy.textContent = 'sin configurar'; sy.className = 'pill pend'; }
   else if (S.queue.length) { sy.textContent = S.queue.length + ' pendiente' + (S.queue.length > 1 ? 's' : ''); sy.className = 'pill pend'; }
   else { sy.textContent = 'sincronizado'; sy.className = 'pill ok'; }
+  checkAlarm();
 }
 
 /* ---------- Vista HISTORIAL ---------- */
@@ -839,6 +870,7 @@ function openCfg(){
   $('muni').value = S.centro ? S.centro.nombre : '';
   $('festInfo').textContent = S.centro ? 'Centro actual: ' + S.centro.nombre + ' (' + S.centro.provNombre + ').' : '';
   if (S.centro) loadMunis();
+  fillAlarmUI();
   $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
   $('lockChk').checked = lockWanted() && BIO_OK;
   $('lockChk').disabled = !BIO_OK;
@@ -1045,6 +1077,16 @@ async function loadFestivos(){
     } catch (e) { error = e.message; }
     try { local = toHolidays(await apiJSON(urlSearch(p, muni, y, 'LOCAL')), 'local', y); } catch (e) { error = e.message; }
     laboral.concat(local).forEach(h => { const prev = mapa.get(h.fecha); if (!prev || h.ambito === 'local') mapa.set(h.fecha, h); });
+    if ((!mapa.size || !local.length) && S.url) { // alternativa: el script filtra el dataset completo de la Junta
+      try {
+        const r = await fetch(S.url + '?accion=festivosAll&prov=' + encodeURIComponent(p) + '&muni=' + encodeURIComponent(muni) + '&year=' + y + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+        const j = await r.json();
+        if (j.ok) {
+          (j.items || []).forEach(h => { const prev = mapa.get(h.fecha); if (!prev || h.ambito === 'local') mapa.set(h.fecha, h); });
+          local = (j.items || []).filter(h => h.ambito === 'local');
+        }
+      } catch (e) {}
+    }
     if (!mapa.size) continue;
     if (!local.length && y === y0) localFallo = true;
     const items = Array.from(mapa.values());
@@ -1066,6 +1108,141 @@ async function loadFestivos(){
 }
 $('prov').onchange = () => { $('muni').value = ''; loadMunis(); };
 $('loadFest').onclick = loadFestivos;
+
+/* ---------- Alarma de fin de jornada ---------- */
+S.alarm = Object.assign({ min:0, nombre:'', wake:false }, S.alarm || {});
+
+// El archivo .mp3 se guarda en IndexedDB (localStorage no admite archivos grandes)
+const idb = {
+  open(){ return new Promise((res, rej) => { const r = indexedDB.open('bayahoras', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async get(k){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv').objectStore('kv').get(k); t.onsuccess = () => res(t.result); t.onerror = () => rej(t.error); }); },
+  async set(k, v){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
+  async del(k){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+};
+
+const alarmAudio = new Audio();
+alarmAudio.loop = true; alarmAudio.preload = 'auto';
+let ALARM_URL = null, primedSrc = undefined, actx = null, ringTimer = null, ringStopT = null, RINGING = false, TESTING = false, wl = null, wakeWant = null;
+
+async function loadAlarmSound(){
+  try {
+    const b = await idb.get('alarma');
+    if (ALARM_URL) { URL.revokeObjectURL(ALARM_URL); ALARM_URL = null; }
+    if (b) { ALARM_URL = URL.createObjectURL(b); alarmAudio.src = ALARM_URL; }
+    else { alarmAudio.removeAttribute('src'); alarmAudio.load(); }
+    primedSrc = undefined;
+  } catch (e) {}
+}
+
+// Un toque del usuario "desbloquea" el audio para poder sonar después sin interacción
+function primeAudio(){
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+    if (ALARM_URL && primedSrc !== ALARM_URL) {
+      primedSrc = ALARM_URL;
+      alarmAudio.muted = true;
+      const pr = alarmAudio.play();
+      if (pr && pr.then) pr.then(() => { alarmAudio.pause(); alarmAudio.currentTime = 0; alarmAudio.muted = false; }).catch(() => { alarmAudio.muted = false; primedSrc = undefined; });
+    }
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', primeAudio);
+
+function beepPattern(){
+  try {
+    if (!actx) return;
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * 0.6;
+      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      o.start(t); o.stop(t + 0.45);
+    }
+  } catch (e) {}
+}
+
+function startRing(msg, test){
+  stopRing();
+  RINGING = true; TESTING = !!test;
+  $('alarmMsg').textContent = msg; $('alarmBanner').hidden = false; $('alTest').textContent = 'Parar';
+  try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+  if (ALARM_URL) {
+    alarmAudio.muted = false; alarmAudio.currentTime = 0;
+    const pr = alarmAudio.play();
+    if (pr && pr.catch) pr.catch(() => { beepPattern(); ringTimer = setInterval(beepPattern, 3000); });
+  } else {
+    beepPattern(); ringTimer = setInterval(beepPattern, 3000);
+  }
+  ringStopT = setTimeout(stopRing, 60000); // se silencia sola al minuto
+}
+function stopRing(){
+  RINGING = false; TESTING = false;
+  $('alarmBanner').hidden = true; $('alTest').textContent = 'Probar';
+  try { alarmAudio.pause(); alarmAudio.currentTime = 0; } catch (e) {}
+  clearInterval(ringTimer); clearTimeout(ringStopT); ringTimer = ringStopT = null;
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+}
+
+// Hora de salida propuesta: si hay bolsa a favor, se resta de lo que falta; si no, solo cuenta la jornada
+function exitInfo(now){
+  const f = ymd(now), target = targetFor(f);
+  const total = workedToday(now) + compFor(f);
+  const rem = Math.max(0, target - total);
+  const use = S.bolsa > 0 ? Math.min(S.bolsa, rem) : 0;
+  return { target, total, rem, use, remProp: rem - use,
+           normal: new Date(now.getTime() + rem * 60000), prop: new Date(now.getTime() + (rem - use) * 60000) };
+}
+
+const minTxt = m => m < 60 ? Math.max(1, Math.ceil(m)) + ' min' : dur(m);
+function checkAlarm(){
+  const want = !!(S.alarm.min && S.alarm.wake && S.open);
+  if (want !== wakeWant) { wakeWant = want; syncWake(); }
+  if (!S.alarm.min || !S.open) return;
+  const now = new Date(), f = ymd(now);
+  if (S.alarmDay === f) return; // una sola vez al día
+  const x = exitInfo(now);
+  if (x.target <= 0) return;
+  if (x.remProp <= S.alarm.min) {
+    S.alarmDay = f; persist();
+    startRing(x.remProp <= 0 ? 'Ya puedes salir: has completado tu jornada.' : 'Quedan ' + minTxt(x.remProp) + ' para tu hora de salida (' + hm(x.prop) + ').');
+  }
+}
+
+async function syncWake(){
+  try {
+    const want = !!(S.alarm.min && S.alarm.wake && S.open && !document.hidden);
+    if (want && !wl && navigator.wakeLock) {
+      wl = await navigator.wakeLock.request('screen');
+      wl.addEventListener('release', () => { wl = null; });
+    } else if (!want && wl) { await wl.release(); wl = null; }
+  } catch (e) { wl = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncWake(); });
+
+function fillAlarmUI(){
+  $('alMin').value = String(S.alarm.min || 0);
+  $('alWake').checked = !!S.alarm.wake;
+  $('alName').textContent = S.alarm.nombre ? 'Sonido: ' + S.alarm.nombre : 'Sin sonido elegido: se usará un pitido.';
+}
+$('alMin').onchange = () => { S.alarm.min = parseInt($('alMin').value, 10) || 0; S.alarmDay = ''; persist(); wakeWant = null; renderHoy(); };
+$('alWake').onchange = () => { S.alarm.wake = $('alWake').checked; persist(); wakeWant = null; };
+$('alPick').onclick = () => $('alFile').click();
+$('alFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 10 * 1024 * 1024) { $('alName').textContent = 'El archivo pesa más de 10 MB: elige uno más corto.'; e.target.value = ''; return; }
+  try { await idb.set('alarma', f); S.alarm.nombre = f.name; persist(); await loadAlarmSound(); primeAudio(); fillAlarmUI(); }
+  catch (err) { $('alName').textContent = 'No se pudo guardar el sonido en este dispositivo.'; }
+  e.target.value = '';
+};
+$('alDel').onclick = async () => { try { await idb.del('alarma'); } catch (e) {} S.alarm.nombre = ''; persist(); await loadAlarmSound(); fillAlarmUI(); };
+$('alTest').onclick = () => { if (RINGING) { stopRing(); return; } primeAudio(); startRing('Prueba de alarma', true); };
+$('alarmStop').onclick = stopRing;
+$('dlg').addEventListener('close', () => { if (TESTING) stopRing(); });
+loadAlarmSound();
 
 /* ---------- Configuración rápida ---------- */
 // Opcional: escribe aquí la URL /exec (y el token si lo usas) para que la app venga ya configurada.
