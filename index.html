@@ -93,6 +93,11 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);co
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;
+  padding-top:calc(24px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+#lock .box{max-width:360px;width:100%;text-align:center}
+#lock .logo{width:84px;height:84px;border-radius:22px;background:var(--acc);color:var(--acc-txt);font-size:36px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
+.linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:14px;margin-top:14px;font-family:inherit}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -177,6 +182,17 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Vacaciones</button>
 </nav>
 
+<div id="lock" hidden>
+  <div class="box">
+    <div class="logo">BH</div>
+    <h1>BayaHoras</h1>
+    <p class="m" id="lockMsg" style="margin:8px 0 0">Verifica tu identidad para continuar.</p>
+    <button class="main-btn" id="unlockBtn">Desbloquear</button>
+    <button class="linkbtn" id="reregBtn" hidden>Configurar de nuevo el desbloqueo</button>
+  </div>
+</div>
+<label id="hapt" aria-hidden="true" style="position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none"><input type="checkbox" switch tabindex="-1"></label>
+
 <dialog id="dlg">
   <h1 style="margin-bottom:12px">Ajustes</h1>
 
@@ -188,6 +204,13 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   </div>
   <div class="m" style="margin-top:8px">El cambio solo afecta a los días desde esa fecha; los anteriores conservan su jornada.</div>
   <div id="jlist" style="margin-top:10px;font-size:13px"></div>
+
+  <hr>
+  <h2>Seguridad</h2>
+  <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:0">
+    <input type="checkbox" id="lockChk" style="width:22px;height:22px;flex:none"> Pedir huella o reconocimiento facial al abrir
+  </label>
+  <div class="m" id="lockInfo" style="margin-top:6px"></div>
 
   <hr>
   <h2>Conexión con Google</h2>
@@ -220,7 +243,7 @@ const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (
 
 /* ---------- Estado ---------- */
 const KEY = 'fichaje.v1';
-let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{} };
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 (function prune(){
   const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
@@ -333,6 +356,9 @@ async function flush(){
 /* ---------- Acciones de fichaje ---------- */
 async function toggle(){
   const b = $('toggle'); b.disabled = true;
+  const canVib = typeof navigator.vibrate === 'function';
+  const wasOpen = !!S.open;
+  if (!canVib) { try { $('hapt').click(); } catch (e) {} } // iOS: toque háptico al pulsar (mejor esfuerzo)
   const prev = b.textContent; b.textContent = 'Obteniendo ubicación…';
   const ubi = await getLoc();
   const now = new Date();
@@ -351,6 +377,7 @@ async function toggle(){
     op({ a:'end', id:o.id, fin:hms(now), minutos:min, ubicacion:ubi, motivo });
   }
   b.disabled = false; b.textContent = prev;
+  if (canVib) { try { navigator.vibrate(wasOpen ? [60, 60, 60] : 80); } catch (e) {} } // 1 pulso al iniciar, 2 al finalizar
   renderAll();
 }
 
@@ -633,6 +660,11 @@ function openCfg(){
   $('jlist').innerHTML = list.length
     ? '<div class="m" style="margin-bottom:4px">Historial de jornadas</div>' + list.map(j => '<div>Desde ' + j.desde.split('-').reverse().join('/') + ': <b>' + dur(j.min) + '</b></div>').join('')
     : '';
+  $('lockChk').checked = lockWanted() && BIO_OK;
+  $('lockChk').disabled = !BIO_OK;
+  $('lockInfo').textContent = BIO_OK
+    ? 'La app se bloquea al abrirla y tras 1 minuto en segundo plano. Para desactivarlo hay que verificarse antes.'
+    : 'Este navegador o dispositivo no permite huella/rostro (o la página no usa HTTPS): la app no puede bloquearse.';
   $('dlg').showModal();
 }
 $('cfgBtn').onclick = openCfg;
@@ -650,13 +682,92 @@ $('save').onclick = () => {
   persist(); $('dlg').close(); flush(); renderAll();
 };
 
+/* ---------- Bloqueo con huella / rostro (WebAuthn) ---------- */
+const LOCK_AFTER_MS = 60000; // vuelve a pedir identificación tras 1 min en segundo plano
+let BIO_OK = false, LOCKED = false, unlocking = false, started = false, hiddenAt = 0;
+const b64 = buf => btoa(String.fromCharCode.apply(null, new Uint8Array(buf)));
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const lockWanted = () => S.lockOn !== false;
+
+async function bioAvailable(){
+  try { return !!(window.isSecureContext && window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+  catch (e) { return false; }
+}
+async function bioRegister(){
+  const c = await navigator.credentials.create({ publicKey:{
+    challenge: rnd(32),
+    rp: { name:'BayaHoras' },
+    user: { id: rnd(16), name:'bayahoras', displayName:'BayaHoras' },
+    pubKeyCredParams: [{ type:'public-key', alg:-7 }, { type:'public-key', alg:-257 }],
+    authenticatorSelection: { authenticatorAttachment:'platform', userVerification:'required', residentKey:'discouraged' },
+    attestation: 'none', timeout: 60000
+  }});
+  S.cred = b64(c.rawId); persist();
+}
+async function bioAuth(){
+  if (!S.cred) return bioRegister();
+  await navigator.credentials.get({ publicKey:{
+    challenge: rnd(32),
+    allowCredentials: [{ type:'public-key', id: unb64(S.cred), transports:['internal'] }],
+    userVerification: 'required', timeout: 60000
+  }});
+}
+
+function showLock(msg){
+  LOCKED = true;
+  $('lockMsg').textContent = msg || 'Verifica tu identidad para continuar.';
+  $('reregBtn').hidden = true;
+  $('lock').hidden = false;
+}
+async function tryUnlock(register){
+  if (unlocking) return;
+  unlocking = true;
+  try {
+    if (register) await bioRegister(); else await bioAuth();
+    LOCKED = false; $('lock').hidden = true;
+    if (!started) { started = true; afterUnlock(); } else { render(); flush(); }
+  } catch (e) {
+    $('lockMsg').textContent = 'No se pudo verificar tu identidad. Inténtalo de nuevo.';
+    $('reregBtn').hidden = false;
+  }
+  unlocking = false;
+}
+function afterUnlock(){ if (!S.url) openCfg(); else flush(); }
+
+$('unlockBtn').onclick = () => tryUnlock(false);
+$('reregBtn').onclick = () => tryUnlock(true);
+
+$('lockChk').onchange = async e => {
+  const want = e.target.checked;
+  try {
+    if (want) { await bioAuth(); S.lockOn = true; }       // activar: registra la huella/rostro si aún no hay credencial
+    else { if (S.cred) await bioAuth(); S.lockOn = false; } // desactivar: exige verificarse
+    persist();
+  } catch (err) { e.target.checked = !want; }
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (BIO_OK && lockWanted() && !LOCKED && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER_MS) {
+    showLock('Sesión bloqueada.'); tryUnlock(false);
+  } else if (!LOCKED) { render(); flush(); }
+});
+
+async function boot(){
+  renderAll();
+  BIO_OK = await bioAvailable();
+  if (lockWanted() && BIO_OK) { showLock(); tryUnlock(false); return; }
+  if (lockWanted() && !BIO_OK) $('err').textContent = 'Aviso: este navegador no admite huella/rostro; la app queda sin bloqueo.';
+  started = true; afterUnlock();
+}
+
 /* ---------- Arranque ---------- */
 function renderAll(){ renderHoy(); if (TAB === 'hist') renderHist(); if (TAB === 'vac') renderVac(); }
 function render(){ renderHoy(); }
 $('toggle').onclick = toggle;
 $('compBtn').onclick = compensar;
 window.addEventListener('online', flush);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); flush(); } });
 setInterval(render, 1000);
 
 (function icon(){
@@ -671,8 +782,7 @@ setInterval(render, 1000);
   } catch (e) {}
 })();
 
-renderAll();
-if (!S.url) openCfg(); else flush();
+boot();
 </script>
 </body>
 </html>
