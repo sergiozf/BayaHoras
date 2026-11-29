@@ -254,8 +254,8 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   <label for="prov">Provincia</label>
   <select id="prov"></select>
   <label for="muni" style="margin-top:12px">Municipio</label>
-  <input type="text" id="muni" list="munis" placeholder="Escribe el municipio" autocomplete="off">
-  <datalist id="munis"></datalist>
+  <select id="muniSel"></select>
+  <input type="text" id="muni" placeholder="Escribe el municipio" autocomplete="off" hidden style="margin-top:8px">
   <button class="sec-btn" id="loadFest" type="button">Cargar festivos</button>
   <div class="m" id="festInfo" style="margin-top:6px"></div>
   <div class="m" style="margin-top:6px">Los festivos aparecen en el calendario de vacaciones. Datos abiertos de la <a href="https://www.juntadeandalucia.es/datosabiertos/portal.html" target="_blank" rel="noopener">Junta de Andalucía</a> (calendario de días inhábiles); si hay dudas, consulta el calendario oficial.</div>
@@ -308,6 +308,7 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   </div>
 </dialog>
 
+<script src="festivos-andalucia.js"></script>
 <script>
 /* ---------- Utilidades ---------- */
 const $ = id => document.getElementById(id);
@@ -869,7 +870,8 @@ function openCfg(){
   $('prov').value = S.centro ? S.centro.prov : '';
   $('muni').value = S.centro ? S.centro.nombre : '';
   $('festInfo').textContent = S.centro ? 'Centro actual: ' + S.centro.nombre + ' (' + S.centro.provNombre + ').' : '';
-  if (S.centro) loadMunis();
+  if (S.centro) loadMunis().then(() => { if (!$('muniSel').hidden) $('muniSel').value = S.centro.slug; });
+  else { $('muniSel').hidden = false; $('muni').hidden = true; $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>'; }
   fillAlarmUI();
   $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
   $('lockChk').checked = lockWanted() && BIO_OK;
@@ -1005,8 +1007,20 @@ function holidayName(tipo, desc){
 }
 
 // Descarga una vez el dataset completo (≈2 MB) con todos los años y municipios
+function fromStatic(){
+  const F = window.BH_FEST;
+  if (!F || !F.laboral || !F.locales) return null;
+  const out = [];
+  Object.keys(F.laboral).forEach(y => F.laboral[y].forEach(a => out.push({ f:a[0], tipo:'LABORAL', prov:'', muni:'', desc:a[1] })));
+  Object.keys(F.locales).forEach(p => Object.keys(F.locales[p]).forEach(m => F.locales[p][m].forEach(f => out.push({ f, tipo:'LOCAL', prov:p, muni:m, desc:'FIESTA LOCAL' }))));
+  return out.length ? out : null;
+}
+let DS_SRC = '';
 async function getDataset(){
   if (DS) return DS;
+  const st = fromStatic();
+  if (st) { DS_SRC = 'fichero'; return (DS = st); }
+  DS_SRC = 'internet';
   const r = await fetch(API_BASE + '/all?format=json');
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const recs = []; recordsOf(await r.json(), recs);
@@ -1023,22 +1037,27 @@ async function viaScript(accion, params){
   if (!S.url) throw new Error('sin conexión con la hoja');
   const r = await fetch(S.url + '?accion=' + accion + '&' + qs(params) + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
   const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'error');
+  if (!j.ok) throw new Error(/slice|desconocid/i.test(j.error || '') ? 'el script de Google no está actualizado: pega el nuevo Code.gs y crea una nueva versión de la implementación' : (j.error || 'error'));
   return j.items;
 }
 
 async function loadMunis(){
   const p = $('prov').value;
-  $('munis').innerHTML = ''; MUNIS = [];
-  if (!p) return;
+  MUNIS = [];
+  $('muniSel').hidden = false; $('muni').hidden = true;
+  if (!p) { $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>'; return; }
+  $('muniSel').innerHTML = '<option value="">Cargando municipios…</option>';
   try {
     let list;
     try { const ds = await getDataset(); list = Array.from(new Set(ds.filter(r => r.tipo === 'LOCAL' && norm(r.prov) === norm(p)).map(r => r.muni))); }
     catch (e) { list = await viaScript('municipiosAll', { prov:p }); }
     MUNIS = list.filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
-    $('munis').innerHTML = MUNIS.map(m => '<option value="' + esc(titleCase(m)) + '"></option>').join('');
+    if (!MUNIS.length) throw new Error('lista vacía');
+    $('muniSel').innerHTML = '<option value="">Elige el municipio…</option>' + MUNIS.map(m => '<option value="' + esc(m) + '">' + esc(titleCase(m)) + '</option>').join('');
+    $('festInfo').textContent = '';
   } catch (e) {
-    $('festInfo').textContent = 'No se pudo cargar la lista de municipios: escribe el nombre del municipio.';
+    $('muniSel').hidden = true; $('muni').hidden = false;
+    $('festInfo').textContent = 'No se pudo cargar la lista de municipios (' + e.message + '): escribe el nombre del municipio.';
   }
 }
 
@@ -1049,8 +1068,8 @@ function applyFest(y, items){
 
 async function loadFestivos(){
   const info = $('festInfo'), btn = $('loadFest');
-  const p = $('prov').value, txt = $('muni').value.trim();
-  if (!p || !txt) { info.textContent = 'Elige la provincia y escribe el municipio.'; return; }
+  const p = $('prov').value, txt = ($('muni').hidden ? $('muniSel').value : $('muni').value).trim();
+  if (!p || !txt) { info.textContent = 'Elige la provincia y el municipio.'; return; }
   const m = MUNIS.find(x => norm(x) === norm(txt));
   const muni = m || txt.toUpperCase(), nombre = m ? titleCase(m) : txt;
   const provNombre = (PROVS.find(x => x[0] === p) || [p, p])[1];
@@ -1081,11 +1100,12 @@ async function loadFestivos(){
   S.centro = { prov:p, provNombre, slug:muni, nombre };
   op({ a:'centro', prov:p, provNombre, slug:muni, nombre });
   persist();
-  info.textContent = 'Festivos cargados para ' + nombre + ': ' + anios.map(y => y + ' (' + porAnio[y].length + ')').join(', ') + '.';
+  info.textContent = 'Festivos cargados para ' + nombre + ': ' + anios.map(y => y + ' (' + porAnio[y].length + ')').join(', ') + '.' + (DS_SRC === 'fichero' && window.BH_FEST ? ' Datos de la Junta descargados el ' + window.BH_FEST.generado + '.' : '');
   renderAll(); renderVac();
   btn.disabled = false;
 }
 $('prov').onchange = () => { $('muni').value = ''; loadMunis(); };
+$('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>';
 $('loadFest').onclick = loadFestivos;
 
 /* ---------- Alarma de fin de jornada ---------- */
