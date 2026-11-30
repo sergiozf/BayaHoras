@@ -457,6 +457,20 @@ function getLoc(){
 let flushing = false;
 function op(o){ S.queue.push(o); persist(); flush(); }
 
+// Si este navegador/app no sabe que hay un fichaje abierto (otro navegador, datos borrados, otro dispositivo),
+// lo recupera de la hoja: así el estado no depende de lo que haya guardado un solo navegador.
+function adoptOpen(fichajes, y){
+  if (S.open || S.queue.length || String(y) !== String(new Date().getFullYear())) return false;
+  const abiertos = (fichajes || []).filter(x => (x.fin === '' || x.fin == null) && x.fecha && x.ini)
+    .sort((a, b) => (b.fecha + b.ini) < (a.fecha + a.ini) ? -1 : 1);
+  const x = abiertos[0];
+  if (!x) return false;
+  const t0 = new Date(x.fecha + 'T' + x.ini).getTime();
+  if (isNaN(t0)) return false;
+  S.open = { id:x.id, fecha:x.fecha, ini:x.ini, t0, ubi:x.ubi || '', motivo:x.motivo || '' };
+  return true;
+}
+
 async function fetchData(y){
   const q = '?fecha=' + ymd(new Date()) + '&year=' + y + (S.token ? '&token=' + encodeURIComponent(S.token) : '');
   const r = await fetch(S.url + q);
@@ -472,6 +486,7 @@ async function fetchData(y){
   syncVac();
   S.cache[y] = { fichajes: j.fichajes || [] };
   Object.keys(S.cache).sort().slice(0, -4).forEach(k => delete S.cache[k]);
+  if (adoptOpen(j.fichajes, y) && typeof refreshForget === 'function') refreshForget();
   persist();
 }
 
