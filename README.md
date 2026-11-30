@@ -14,4 +14,4 @@ Características añadidas:
 - Los registros se almacenan en la nube a través de cuenta de Google.
 - Se almacena la geolocalización de los marcajes.
 - Propone cada día una hora de salida en función de la bolsa disponible.
-- Posibilidad de alarma 30,15,10 o 5 minutos antes de la finalziación de jornada prevista.
+- Posibilidad de alarma 30,15,10 o 5 minutos antes de la finalización de jornada prevista.
