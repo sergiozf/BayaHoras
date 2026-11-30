@@ -1,0 +1,1305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>
+<h1>BayaHoras</h1>
+</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BayaHoras">
+<meta name="theme-color" content="#0f766e">
+<style>
+:root{
+  --bg:#f4f6f5; --card:#ffffff; --txt:#14201e; --muted:#5d6b68; --line:#dfe6e4;
+  --acc:#0f766e; --acc-txt:#ffffff; --stop:#b42318; --warn:#b45309; --ok:#15803d; --track:#e3eae8; --vac:#dbeafe; --vac-txt:#1e40af;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e1514; --card:#172220; --txt:#e8f0ee; --muted:#9bb0ac; --line:#26352f;
+    --acc:#2dd4bf; --acc-txt:#04201c; --stop:#f97066; --warn:#fbbf24; --ok:#4ade80; --track:#26352f; --vac:#1e3a8a; --vac-txt:#bfdbfe;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-top:env(safe-area-inset-top,0px);min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:16px 16px calc(84px + env(safe-area-inset-bottom,0px))}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px}
+h1{font-size:19px;margin:0}
+.date{color:var(--muted);font-size:14px;text-transform:capitalize}
+.icon-btn{background:none;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:8px 12px;font-size:14px;font-family:inherit}
+.gear{padding:8px;display:flex;align-items:center;justify-content:center;line-height:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.clock{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;letter-spacing:1px}
+.sub{text-align:center;color:var(--muted);font-size:14px;margin-top:2px}
+.bar{height:10px;background:var(--track);border-radius:99px;overflow:hidden;margin:14px 0 6px}
+.bar>i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s}
+.bar>i.over{background:var(--warn)}
+.row{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);gap:8px}
+label{font-size:13px;color:var(--muted);display:block;margin:0 0 6px}
+input[type=text],input[type=url],input[type=number],input[type=date]{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:16px;font-family:inherit}
+.main-btn{width:100%;margin-top:14px;padding:20px;border:0;border-radius:16px;font-size:20px;font-weight:700;background:var(--acc);color:var(--acc-txt);font-family:inherit}
+.main-btn.stop{background:var(--stop);color:#fff}
+.main-btn:disabled{opacity:.6}
+.sec-btn{width:100%;margin-top:10px;padding:14px;border-radius:12px;border:1px solid var(--acc);background:none;color:var(--acc);font-size:15px;font-weight:600;font-family:inherit}
+.pill{display:inline-block;font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:var(--ok)} .pill.pend{color:var(--warn);border-color:var(--warn)}
+.big{font-size:22px;font-weight:700}
+.note{background:var(--bg);border-radius:12px;padding:12px;margin-top:10px;font-size:14px}
+.note b{font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:0;padding:0}
+li{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+li:first-child{border-top:0}
+li .t{font-weight:600;font-variant-numeric:tabular-nums}
+li .m,.m{color:var(--muted);font-size:13px}
+li.clk{cursor:pointer}
+h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+a{color:var(--acc)}
+.err{color:var(--stop);font-size:13px;margin-top:8px}
+.rowh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip.pos{background:rgba(21,128,61,.14);color:var(--ok)}
+.chip.neg{background:rgba(180,83,9,.14);color:var(--warn)}
+.chip.vac{background:var(--vac);color:var(--vac-txt)}
+.yearbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.yearbar b{font-size:18px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;padding:10px;border:0;background:none;color:var(--txt);font-size:14px;font-weight:600;font-family:inherit}
+.seg button.on{background:var(--acc);color:var(--acc-txt)}
+details.day{border-top:1px solid var(--line);padding:10px 0}
+details.day:first-of-type{border-top:0}
+details.day summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;font-size:14px;list-style:none}
+details.day summary::-webkit-details-marker{display:none}
+.day-static{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;padding:10px 0;border-top:1px solid var(--line)}
+.dname{font-weight:600;text-transform:capitalize}
+.si{padding:8px 0 0 10px;margin-top:8px;border-left:2px solid var(--line);font-size:13px}
+.si .t{font-weight:600;font-variant-numeric:tabular-nums}
+.cal-h{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:12px;color:var(--muted);margin-bottom:4px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal button,.cal span{aspect-ratio:1;border-radius:10px;font-size:15px}
+.cal button{border:1px solid var(--line);background:var(--bg);color:var(--txt);font-family:inherit}
+.cal button.we{opacity:.45}
+.cal button.vac{background:var(--vac);color:var(--vac-txt);border-color:var(--vac-txt);font-weight:700}
+.cal button.today{outline:2px solid var(--acc)}
+.cal button.start{outline:2px dashed var(--vac-txt)}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;
+  padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+.tabs button{flex:1;padding:12px 4px;border:0;background:none;color:var(--muted);font-size:13px;font-weight:600;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabs button.on{color:var(--acc)}
+.tabs svg{width:22px;height:22px}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--txt);width:calc(100% - 32px);max-width:440px;padding:18px;max-height:90vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+#lock{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;
+  padding-top:calc(24px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+#lock .box{max-width:360px;width:100%;text-align:center}
+#lock .logo{width:84px;height:84px;border-radius:22px;background:var(--acc);color:var(--acc-txt);font-size:36px;font-weight:800;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
+.linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:14px;margin-top:14px;font-family:inherit}
+.cal button.fest{background:rgba(180,83,9,.16);border-color:var(--warn);color:var(--warn);font-weight:700}
+.cal button.adj{box-shadow:inset 0 -4px 0 var(--acc)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}
+select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font-size:16px;font-family:inherit}
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.mrow:first-child{border-top:0}
+#alarmBanner{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:120;background:var(--warn);color:var(--acc-txt);
+  border-radius:14px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#alarmBanner button{background:var(--acc-txt);color:var(--warn);border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:15px;font-family:inherit;flex:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1><span style="color: #041239;">Baya</span><span style="color: #CD2D3B;">Horas</span></h1><div class="date" id="date"></div></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="pill" id="sync">sin configurar</span>
+      <button class="icon-btn gear" id="cfgBtn" aria-label="Ajustes">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- HOY -->
+  <div id="v-hoy">
+    <section class="card">
+      <div class="clock" id="worked">0h 00m</div>
+      <div class="sub" id="state">Jornada sin iniciar</div>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="row"><span id="pct">0%</span><span id="jor">Jornada: 8h 00m</span></div>
+      <div style="margin-top:14px">
+        <label for="motivo">Motivo del trabajo (opcional, si es algo especial)</label>
+        <input type="text" id="motivo" placeholder="Ej.: guardia, cierre mensual, urgencia…" autocomplete="off">
+      </div>
+      <button class="main-btn" id="toggle">Iniciar</button>
+      <div class="err" id="err"></div>
+    </section>
+
+    <section class="card" id="planCard" hidden>
+      <h2>Salida</h2>
+      <div id="plan"></div>
+      <button class="sec-btn" id="compBtn" hidden></button>
+    </section>
+
+    <section class="card">
+      <h2>Bolsa de horas</h2>
+      <div class="big" id="bolsa">0h 00m</div>
+      <div class="row" style="margin-top:4px"><span id="bolsaDetalle">Sin bolsa acumulada</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Fichajes de hoy</h2>
+      <ul id="list"></ul>
+    </section>
+  </div>
+
+  <!-- HISTORIAL -->
+  <div id="v-hist" hidden>
+    <section class="card">
+      <div class="yearbar"><button class="icon-btn" id="yPrev" aria-label="Año anterior">‹</button><b id="yLbl"></b><button class="icon-btn" id="yNext" aria-label="Año siguiente">›</button></div>
+      <div class="seg" id="hmode">
+        <button data-m="mes">Meses</button><button data-m="sem">Semanas</button><button data-m="dia">Días</button>
+      </div>
+    </section>
+    <section class="card" id="hbody"></section>
+  </div>
+
+  <!-- VACACIONES -->
+  <div id="v-vac" hidden>
+    <section class="card">
+      <div class="seg" id="vmode" style="margin-bottom:12px">
+        <button data-m="vac" class="on">Vacaciones</button><button data-m="adj">Horas del día</button><button data-m="fest">Festivos</button>
+      </div>
+      <div class="yearbar"><button class="icon-btn" id="mPrev" aria-label="Mes anterior">‹</button><b id="mLbl" style="text-transform:capitalize"></b><button class="icon-btn" id="mNext" aria-label="Mes siguiente">›</button></div>
+      <div class="cal-h"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+      <div class="cal" id="cal"></div>
+      <div class="legend">
+        <span><i style="background:var(--vac)"></i>Vacaciones</span>
+        <span><i style="background:rgba(180,83,9,.5)"></i>Festivo</span>
+        <span><i style="background:var(--acc)"></i>Jornada reducida</span>
+      </div>
+      <button class="sec-btn" id="rangeBtn">Seleccionar rango</button>
+      <div class="m" id="vacHint" style="margin-top:8px"></div>
+    </section>
+    <section class="card">
+      <h2>Resumen</h2>
+      <div id="vacSum" style="font-size:14px"></div>
+    </section>
+    <section class="card">
+      <h2>Festivos y días especiales del mes</h2>
+      <div id="monthList"></div>
+    </section>
+  </div>
+</main>
+
+<nav class="tabs">
+  <button data-tab="hoy" class="on">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoy</button>
+  <button data-tab="hist">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Historial</button>
+  <button data-tab="vac">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Vacaciones</button>
+</nav>
+
+<div id="alarmBanner" hidden role="alert"><span id="alarmMsg"></span><button id="alarmStop" type="button">Silenciar</button></div>
+
+<div id="lock" hidden>
+  <div class="box">
+    <div class="logo">BH</div>
+    <h1>BayaHoras</h1>
+    <p class="m" id="lockMsg" style="margin:8px 0 0">Verifica tu identidad para continuar.</p>
+    <button class="main-btn" id="unlockBtn">Desbloquear</button>
+    <button class="linkbtn" id="reregBtn" hidden>Configurar de nuevo el desbloqueo</button>
+  </div>
+</div>
+<label id="hapt" aria-hidden="true" style="position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none"><input type="checkbox" switch tabindex="-1"></label>
+
+<dialog id="adjDlg">
+  <h1 id="adjTitle" style="margin-bottom:4px;text-transform:capitalize"></h1>
+  <div class="m" id="adjNormal" style="margin-bottom:12px"></div>
+  <label for="adjH">Horas que trabajarás ese día (0 si no trabajas)</label>
+  <input type="number" id="adjH" step="0.25" min="0" max="24" inputmode="decimal">
+  <label for="adjMode" style="margin-top:12px">Las horas que faltan…</label>
+  <select id="adjMode">
+    <option value="just">Son una ausencia justificada (no afecta a la bolsa)</option>
+    <option value="bolsa">Se descuentan de mi bolsa de horas</option>
+  </select>
+  <label for="adjMot" style="margin-top:12px">Motivo (opcional)</label>
+  <input type="text" id="adjMot" placeholder="Ej.: cita médica, asunto personal…" autocomplete="off">
+  <div class="note" id="adjInfo"></div>
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <button class="sec-btn" style="margin:0" id="adjCancel">Cancelar</button>
+    <button class="main-btn" style="margin:0;padding:14px;font-size:16px" id="adjSave">Guardar</button>
+  </div>
+  <button class="linkbtn" id="adjDel" hidden>Quitar este ajuste</button>
+</dialog>
+
+<dialog id="dlg">
+  <h1 style="margin-bottom:12px">Ajustes</h1>
+
+  <h2>Jornada diaria</h2>
+  <div class="m" id="jinfo" style="margin-bottom:10px"></div>
+  <div class="two">
+    <div><label for="jh">Horas por día</label><input type="number" id="jh" step="0.25" min="0.25" max="24" inputmode="decimal"></div>
+    <div><label for="jd">A partir del</label><input type="date" id="jd"></div>
+  </div>
+  <div class="m" style="margin-top:8px">El cambio solo afecta a los días desde esa fecha; los anteriores conservan su jornada.</div>
+  <div id="jlist" style="margin-top:10px;font-size:13px"></div>
+
+  <hr>
+  <h2>Centro de trabajo (Andalucía)</h2>
+  <label for="prov">Provincia</label>
+  <select id="prov"></select>
+  <label for="muni" style="margin-top:12px">Municipio</label>
+  <select id="muniSel"></select>
+  <input type="text" id="muni" placeholder="Escribe el municipio" autocomplete="off" hidden style="margin-top:8px">
+  <button class="sec-btn" id="loadFest" type="button">Cargar festivos</button>
+  <div class="m" id="festInfo" style="margin-top:6px"></div>
+  <div class="m" style="margin-top:6px">Los festivos aparecen en el calendario de vacaciones. Datos abiertos de la <a href="https://www.juntadeandalucia.es/datosabiertos/portal.html" target="_blank" rel="noopener">Junta de Andalucía</a> (calendario de días inhábiles); si hay dudas, consulta el calendario oficial.</div>
+
+  <hr>
+  <h2>Alarma de fin de jornada</h2>
+  <label for="alMin">Avisar cuando falten</label>
+  <select id="alMin">
+    <option value="0">Alarma desactivada</option>
+    <option value="30">30 minutos</option>
+    <option value="15">15 minutos</option>
+    <option value="10">10 minutos</option>
+    <option value="5">5 minutos</option>
+  </select>
+  <label style="margin-top:12px">Sonido de la alarma (archivo .mp3)</label>
+  <div style="display:flex;gap:8px">
+    <button class="icon-btn" id="alPick" type="button" style="flex:1">Elegir archivo…</button>
+    <button class="icon-btn" id="alTest" type="button">Probar</button>
+    <button class="icon-btn" id="alDel" type="button">Quitar</button>
+  </div>
+  <input type="file" id="alFile" accept="audio/mpeg,.mp3,audio/*" hidden>
+  <div class="m" id="alName" style="margin-top:6px"></div>
+  <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:12px 0 0">
+    <input type="checkbox" id="alWake" style="width:22px;height:22px;flex:none"> Mantener la pantalla encendida mientras trabajo
+  </label>
+  <div class="m" style="margin-top:6px">El aviso se calcula sobre la hora de salida propuesta (con tu bolsa a favor, si la hay). Suena solo con la app abierta: si el móvil se bloquea o la app pasa a segundo plano, el navegador puede impedirlo. Mantener la pantalla encendida lo evita, pero gasta más batería.</div>
+
+  <hr>
+  <h2>Seguridad</h2>
+  <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:0">
+    <input type="checkbox" id="lockChk" style="width:22px;height:22px;flex:none"> Pedir huella o reconocimiento facial al abrir
+  </label>
+  <div class="m" id="lockInfo" style="margin-top:6px"></div>
+
+  <hr>
+  <h2>Conexión con Google</h2>
+  <label for="url">URL de la aplicación web de Apps Script (termina en /exec)</label>
+  <div style="display:flex;gap:8px">
+    <input type="url" id="url" placeholder="https://script.google.com/macros/s/…/exec">
+    <button class="icon-btn" id="pasteBtn" type="button" style="flex:none">Pegar</button>
+  </div>
+  <label for="tok" style="margin-top:12px">Token (solo si lo has definido en el script)</label>
+  <input type="text" id="tok" autocomplete="off">
+  <button class="sec-btn" id="shareCfg" type="button" hidden>Compartir enlace de configuración</button>
+  <div class="m" id="shareInfo" style="margin-top:6px" hidden>Envíatelo a ti mismo o a otro móvil: al abrir el enlace la app queda configurada sin escribir nada.</div>
+
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <button class="sec-btn" style="margin:0" id="cancel">Cancelar</button>
+    <button class="main-btn" style="margin:0;padding:14px;font-size:16px" id="save">Guardar</button>
+  </div>
+</dialog>
+
+<script src="festivos-andalucia.js"></script>
+<script>
+/* ---------- Utilidades ---------- */
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const hms = d => pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+const hm  = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const dur = m => { m = Math.max(0, Math.round(m)); return Math.floor(m/60) + 'h ' + pad(m%60) + 'm'; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const parseD = f => new Date(f + 'T12:00:00');
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const COORD = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
+const loc = u => COORD.test(u || '') ? '<a href="https://maps.google.com/?q=' + u + '" target="_blank" rel="noopener">' + u + '</a>' : esc(u || '—');
+const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (m >= 0 ? '+' : '−') + dur(Math.abs(m)) + '</span>';
+
+/* ---------- Estado ---------- */
+const KEY = 'fichaje.v1';
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'' };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+(function prune(){
+  const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
+  Object.keys(S.segs).forEach(k => { if (keep.indexOf(k) < 0) delete S.segs[k]; });
+})();
+function persist(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+let VAC = new Set(S.vac);
+function syncVac(){ VAC = new Set(S.vac); }
+
+/* ---------- Jornada (con fecha de efecto), vacaciones y datos ---------- */
+function baseTarget(f){
+  let t = 480;
+  S.jornadas.slice().sort((a, b) => a.desde < b.desde ? -1 : 1).forEach(j => { if (j.desde <= f) t = j.min; });
+  return t;
+}
+// Jornada normal del día (sin ajuste): 0 en fin de semana, vacaciones o festivo
+function baseDay(f){
+  const dw = parseD(f).getDay();
+  if (dw === 0 || dw === 6 || VAC.has(f) || S.fest[f]) return 0;
+  return baseTarget(f);
+}
+// Jornada efectiva: la normal o, si ese día tiene ajuste, las horas indicadas
+function targetFor(f){
+  const b = baseDay(f), a = S.aj[f];
+  return (a && b > 0) ? Math.min(b, a.min) : b;
+}
+// Minutos que se descuentan de la bolsa por un día con jornada reducida "con cargo a bolsa"
+function shortfall(f){
+  const a = S.aj[f];
+  return (a && a.compensa) ? Math.max(0, baseDay(f) - a.min) : 0;
+}
+function compFor(f){ return Math.max((S.compSrv && S.compSrv[f]) || 0, S.comp[f] || 0); }
+
+function dayMap(y){
+  const map = {}, seen = new Set();
+  const add = s => {
+    if (seen.has(s.id)) return; seen.add(s.id);
+    const d = map[s.fecha] = map[s.fecha] || { min:0, segs:[] };
+    d.segs.push(s); d.min += s.min || 0;
+  };
+  Object.keys(S.segs).forEach(f => { if (f.slice(0,4) == y) S.segs[f].forEach(s => add(Object.assign({ fecha:f }, s))); });
+  if (S.open && S.open.fecha.slice(0,4) == y) add({ id:S.open.id, fecha:S.open.fecha, ini:S.open.ini, fin:'', min:0, ubi:S.open.ubi, ubiFin:'', motivo:S.open.motivo, open:true });
+  const c = S.cache[y]; if (c) c.fichajes.forEach(add);
+  return map;
+}
+
+function rangeStats(a, b, map){
+  let worked = 0, exp = 0, expTD = 0, vac = 0, fest = 0;
+  const today = ymd(new Date());
+  for (let d = parseD(a); ymd(d) <= b; d.setDate(d.getDate() + 1)) {
+    const f = ymd(d), dw = d.getDay(), wk = dw > 0 && dw < 6;
+    if (map[f]) worked += map[f].min;
+    worked += compFor(f);
+    if (wk) {
+      if (VAC.has(f)) vac++;
+      else if (S.fest[f]) fest++;
+      else { const t = targetFor(f); exp += t; if (f <= today) expTD += t; }
+    }
+  }
+  return { worked, exp, expTD, vac, fest };
+}
+
+function isoWeek(d){
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((t - y0) / 86400000 + 1) / 7);
+}
+
+/* ---------- Ubicación ---------- */
+function getLoc(){
+  return new Promise(res => {
+    if (!navigator.geolocation) return res('Sin ubicación');
+    navigator.geolocation.getCurrentPosition(
+      p => res(p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5)),
+      () => res('Sin ubicación'),
+      { enableHighAccuracy:true, timeout:10000, maximumAge:30000 }
+    );
+  });
+}
+
+/* ---------- Sincronización con la hoja de Google ---------- */
+let flushing = false;
+function op(o){ S.queue.push(o); persist(); flush(); }
+
+async function fetchData(y){
+  const q = '?fecha=' + ymd(new Date()) + '&year=' + y + (S.token ? '&token=' + encodeURIComponent(S.token) : '');
+  const r = await fetch(S.url + q);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Error del servidor');
+  S.bolsa = j.bolsaPrevia;
+  S.jornadas = j.jornadas || [];
+  S.vac = j.vacaciones || [];
+  S.compSrv = j.compensaciones || {};
+  if (Array.isArray(j.festivos)) { S.fest = {}; j.festivos.forEach(x => { S.fest[x.fecha] = { nombre:x.nombre, ambito:x.ambito }; }); }
+  if (Array.isArray(j.ajustes)) { S.aj = {}; j.ajustes.forEach(x => { S.aj[x.fecha] = { min:x.min, compensa:!!x.compensa, motivo:x.motivo || '' }; }); }
+  if (j.centro) S.centro = j.centro;
+  syncVac();
+  S.cache[y] = { fichajes: j.fichajes || [] };
+  Object.keys(S.cache).sort().slice(0, -4).forEach(k => delete S.cache[k]);
+  persist();
+}
+
+async function flush(){
+  if (!S.url) { render(); return; }
+  if (flushing) return;
+  flushing = true;
+  try {
+    while (S.queue.length) {
+      const body = JSON.stringify(Object.assign({}, S.queue[0], S.token ? { token:S.token } : {}));
+      const r = await fetch(S.url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || 'Error del servidor');
+      S.queue.shift(); persist();
+    }
+    await fetchData(new Date().getFullYear());
+    $('err').textContent = '';
+  } catch (e) {
+    $('err').textContent = 'No se pudo sincronizar (se reintentará): ' + e.message;
+  }
+  flushing = false;
+  renderAll();
+}
+
+/* ---------- Acciones de fichaje ---------- */
+async function toggle(){
+  const b = $('toggle'); b.disabled = true;
+  primeAudio(); // los navegadores solo permiten sonar después de un toque del usuario
+  const canVib = typeof navigator.vibrate === 'function';
+  const wasOpen = !!S.open;
+  if (!canVib) { try { $('hapt').click(); } catch (e) {} } // iOS: toque háptico al pulsar (mejor esfuerzo)
+  const prev = b.textContent; b.textContent = 'Obteniendo ubicación…';
+  const ubi = await getLoc();
+  const now = new Date();
+  const motivo = $('motivo').value.trim();
+  if (!S.open) {
+    const seg = { id:uid(), fecha:ymd(now), ini:hms(now), t0:now.getTime(), ubi, motivo };
+    S.open = seg; persist();
+    op({ a:'start', id:seg.id, fecha:seg.fecha, inicio:seg.ini, ubicacion:ubi, motivo });
+  } else {
+    const o = S.open;
+    const min = Math.round((now.getTime() - o.t0) / 600) / 100;
+    S.open = null;
+    (S.segs[o.fecha] = S.segs[o.fecha] || []).push({ id:o.id, ini:o.ini, fin:hms(now), min, ubi:o.ubi, ubiFin:ubi, motivo: motivo || o.motivo });
+    $('motivo').value = '';
+    persist();
+    op({ a:'end', id:o.id, fin:hms(now), minutos:min, ubicacion:ubi, motivo });
+  }
+  b.disabled = false; b.textContent = prev;
+  if (canVib) { try { navigator.vibrate(wasOpen ? [60, 60, 60] : 80); } catch (e) {} } // 1 pulso al iniciar, 2 al finalizar
+  if (wasOpen) stopRing();
+  syncWake();
+  renderAll();
+}
+
+function workedToday(now){
+  const f = ymd(now), d = dayMap(f.slice(0,4))[f];
+  let m = d ? d.min : 0;
+  if (S.open && S.open.fecha === f) m += (now - S.open.t0) / 60000;
+  return m;
+}
+
+function compensar(){
+  const now = new Date(), f = ymd(now);
+  const rem = targetFor(f) - (workedToday(now) + compFor(f));
+  const c = Math.min(S.bolsa, rem);
+  if (c <= 0) return;
+  S.comp[f] = (S.comp[f] || 0) + c;
+  S.bolsa = Math.max(0, S.bolsa - c);
+  persist();
+  op({ a:'compensar', fecha:f, minutos:Math.round(c * 100) / 100 });
+}
+
+/* ---------- Vista HOY ---------- */
+function renderHoy(){
+  const now = new Date(), f = ymd(now), y = f.slice(0,4);
+  const target = targetFor(f), comp = compFor(f);
+  const w = workedToday(now), total = w + comp;
+  const day = dayMap(y)[f] || { segs:[] };
+  $('date').textContent = now.toLocaleDateString('es-ES', { weekday:'long', day:'numeric', month:'long' });
+
+  $('worked').textContent = dur(w);
+  $('state').textContent = S.open ? 'Trabajando desde las ' + S.open.ini.slice(0,5) : (day.segs.length ? 'En pausa' : 'Jornada sin iniciar');
+  const pct = target > 0 ? Math.min(100, total / target * 100) : (total > 0 ? 100 : 0);
+  $('barFill').style.width = pct + '%';
+  $('barFill').className = total > target ? 'over' : '';
+  $('pct').textContent = target > 0
+    ? Math.round(total / target * 100) + '% de la jornada' + (comp > 0 ? ' (incluye ' + dur(comp) + ' de bolsa)' : '')
+    : (VAC.has(f) ? 'Hoy es día de vacaciones' : (S.fest[f] ? 'Hoy es festivo: ' + S.fest[f].nombre : 'Día no laborable'));
+  $('jor').textContent = target > 0 ? (S.aj[f] ? 'Hoy: ' + dur(target) + ' (reducida)' : 'Jornada: ' + dur(target)) : 'Sin jornada hoy';
+
+  const t = $('toggle');
+  t.textContent = S.open ? 'Finalizar' : 'Iniciar';
+  t.className = 'main-btn' + (S.open ? ' stop' : '');
+  if (S.open && !$('motivo').value && S.open.motivo) $('motivo').value = S.open.motivo;
+
+  // Bolsa
+  const extraHoy = Math.max(0, w - target);
+  const sf = shortfall(f);
+  const saldo = S.bolsa - sf + extraHoy;
+  $('bolsa').textContent = (saldo < 0 ? '−' : '') + dur(Math.abs(saldo));
+  const partes = [];
+  if (S.bolsa > 0) partes.push(dur(S.bolsa) + ' de días anteriores');
+  if (S.bolsa < 0) partes.push('debes ' + dur(-S.bolsa) + ' de días anteriores');
+  if (extraHoy > 0) partes.push(dur(extraHoy) + ' generadas hoy');
+  if (sf > 0) partes.push('−' + dur(sf) + ' por la jornada reducida de hoy');
+  $('bolsaDetalle').textContent = partes.length ? partes.join(' · ') : 'Sin bolsa acumulada';
+
+  // Propuesta de salida
+  const x = exitInfo(now);
+  const card = $('planCard'), cb = $('compBtn');
+  cb.hidden = true;
+  if (day.segs.length || S.open || x.target > 0) {
+    card.hidden = false;
+    let html = '';
+    if (x.target === 0) {
+      html = 'Hoy no hay jornada: todo el tiempo trabajado se suma a tu bolsa de horas.';
+    } else if (x.rem <= 0) {
+      html = '<div class="big">Jornada completa</div><div class="m">Puedes salir ya.' + (extraHoy > 0 ? ' Cada minuto extra suma a tu bolsa.' : '') + '</div>';
+    } else {
+      html = '<div class="big">Salida propuesta: ' + (x.remProp <= 0 ? 'ahora' : hm(x.prop)) + '</div>';
+      if (x.use > 0) {
+        html += '<div class="m">Con tu bolsa a favor compensas ' + dur(x.use) + '. Sin bolsa saldrías a las ' + hm(x.normal) + '.</div>';
+        if (!S.open && day.segs.length) { cb.hidden = false; cb.textContent = 'Cerrar jornada compensando ' + dur(x.use) + ' de bolsa'; }
+      } else {
+        html += '<div class="m">Faltan ' + dur(x.rem) + ' para completar la jornada de ' + dur(x.target) + '.</div>';
+      }
+      html += '<div class="m" style="margin-top:6px">' + (S.open ? 'Calculada como si siguieras trabajando sin pausas.' : 'Calculada como si empezaras o retomaras el trabajo ahora.') + '</div>';
+      if (S.alarm.min) html += '<div class="m">Alarma: ' + S.alarm.min + ' min antes de esa hora.</div>';
+    }
+    $('plan').innerHTML = html;
+  } else {
+    card.hidden = true;
+  }
+
+  // Lista de hoy
+  const rows = day.segs.slice().sort((a, b) => a.ini < b.ini ? 1 : -1);
+  let li = '';
+  rows.forEach(s => {
+    if (s.open) li += '<li><span class="t">' + s.ini.slice(0,5) + ' → en curso</span><div class="m">' + loc(s.ubi) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div></li>';
+    else li += '<li><span class="t">' + s.ini.slice(0,5) + ' → ' + (s.fin ? s.fin.slice(0,5) : '—') + '</span> · ' + dur(s.min) +
+      '<div class="m">' + loc(s.ubi) + ' → ' + loc(s.ubiFin) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div></li>';
+  });
+  if (comp > 0) li += '<li><span class="t">Compensación con bolsa</span> · ' + dur(comp) + '</li>';
+  $('list').innerHTML = li || '<li class="m">Aún no hay fichajes hoy.</li>';
+
+  // Estado de sincronización
+  const sy = $('sync');
+  if (!S.url) { sy.textContent = 'sin configurar'; sy.className = 'pill pend'; }
+  else if (S.queue.length) { sy.textContent = S.queue.length + ' pendiente' + (S.queue.length > 1 ? 's' : ''); sy.className = 'pill pend'; }
+  else { sy.textContent = 'sincronizado'; sy.className = 'pill ok'; }
+  checkAlarm();
+}
+
+/* ---------- Vista HISTORIAL ---------- */
+const NOW0 = new Date();
+let H = { y:NOW0.getFullYear(), mode:'mes', filter:null, loading:false };
+
+async function loadYear(y){
+  if (!S.url || S.queue.length) return;
+  H.loading = true; renderHist();
+  try { await fetchData(y); } catch (e) {}
+  H.loading = false; renderHist(); renderVac(); renderHoy();
+}
+
+function statsLine(st, today){
+  let s = 'Trabajadas <b>' + dur(st.worked) + '</b> · Esperadas <b>' + dur(st.exp) + '</b>';
+  if (st.expTD < st.exp && st.expTD > 0) s += ' (hasta hoy ' + dur(st.expTD) + ')';
+  if (st.vac) s += ' · Vacaciones ' + st.vac + ' día' + (st.vac > 1 ? 's' : '');
+  if (st.fest) s += ' · Festivos ' + st.fest;
+  return s;
+}
+
+function renderHist(){
+  $('yLbl').textContent = H.y;
+  document.querySelectorAll('#hmode button').forEach(b => b.classList.toggle('on', b.dataset.m === H.mode));
+  const map = dayMap(H.y), today = ymd(new Date());
+  let h = H.loading ? '<div class="m" style="margin-bottom:8px">Cargando…</div>' : '';
+
+  if (H.mode === 'mes') {
+    h += '<ul>';
+    for (let m = 11; m >= 0; m--) {
+      const a = H.y + '-' + pad(m+1) + '-01';
+      const b = H.y + '-' + pad(m+1) + '-' + pad(new Date(H.y, m+1, 0).getDate());
+      const st = rangeStats(a, b, map);
+      const chip = (st.worked > 0 || st.expTD > 0) ? diffChip(st.worked - st.expTD) : '';
+      h += '<li class="clk" data-from="' + a + '" data-to="' + b + '" data-label="' + MESES[m] + ' ' + H.y + '">' +
+           '<div class="rowh"><b style="text-transform:capitalize">' + MESES[m] + '</b>' + chip + '</div>' +
+           '<div class="m">' + statsLine(st) + '</div></li>';
+    }
+    h += '</ul>';
+  } else if (H.mode === 'sem') {
+    h += '<ul>';
+    const jan1 = new Date(H.y, 0, 1);
+    const first = new Date(H.y, 0, 1 - ((jan1.getDay() + 6) % 7));
+    const weeks = [];
+    for (let d = new Date(first); d.getFullYear() <= H.y && !(d.getFullYear() === H.y && d.getMonth() === 11 && d.getDate() > 31); d.setDate(d.getDate() + 7)) {
+      const mon = new Date(d), sun = new Date(d); sun.setDate(sun.getDate() + 6);
+      if (mon.getFullYear() > H.y) break;
+      weeks.push([mon, sun]);
+    }
+    weeks.reverse().forEach(([mon, sun]) => {
+      const a = ymd(mon) < H.y + '-01-01' ? H.y + '-01-01' : ymd(mon);
+      const b = ymd(sun) > H.y + '-12-31' ? H.y + '-12-31' : ymd(sun);
+      const st = rangeStats(a, b, map);
+      const lbl = 'Sem ' + isoWeek(mon) + ' · ' + mon.getDate() + ' ' + MESES[mon.getMonth()].slice(0,3) + ' – ' + sun.getDate() + ' ' + MESES[sun.getMonth()].slice(0,3);
+      const chip = (st.worked > 0 || st.expTD > 0) ? diffChip(st.worked - st.expTD) : '';
+      h += '<li class="clk" data-from="' + a + '" data-to="' + b + '" data-label="' + lbl + '">' +
+           '<div class="rowh"><b>' + lbl + '</b>' + chip + '</div><div class="m">' + statsLine(st) + '</div></li>';
+    });
+    h += '</ul>';
+  } else {
+    let flt = H.filter;
+    if (!flt) {
+      const m = H.y === NOW0.getFullYear() ? NOW0.getMonth() : 11;
+      flt = { from:H.y + '-' + pad(m+1) + '-01', to:H.y + '-' + pad(m+1) + '-' + pad(new Date(H.y, m+1, 0).getDate()), label:MESES[m] + ' ' + H.y };
+    } else if (flt.all) {
+      flt = { from:H.y + '-01-01', to:H.y + '-12-31', label:'Año ' + H.y, all:true };
+    }
+    const st = rangeStats(flt.from, flt.to, map);
+    h += '<div class="rowh" style="margin-bottom:6px"><b style="text-transform:capitalize">' + esc(flt.label) + '</b>' +
+         (flt.all ? '' : '<button class="icon-btn" data-all="1">Todo el año</button>') + '</div>' +
+         '<div class="m" style="margin-bottom:8px">' + statsLine(st) + '</div>';
+    let list = '';
+    for (let d = parseD(flt.to); ymd(d) >= flt.from; d.setDate(d.getDate() - 1)) {
+      const f = ymd(d), dm = map[f], c = compFor(f), vac = VAC.has(f), fes = S.fest[f], adj = S.aj[f], dw = d.getDay();
+      if (!dm && !c && !vac && !(fes && dw > 0 && dw < 6) && !adj) continue;
+      const name = '<span class="dname">' + d.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' }) + '</span>';
+      if (!dm && !c) {
+        const tag = vac ? 'Vacaciones' : (fes ? 'Festivo · ' + esc(fes.nombre) : 'Jornada reducida · ' + dur(adj.min));
+        list += '<div class="day-static">' + name + '<span class="chip vac">' + tag + '</span></div>'; continue;
+      }
+      const w = (dm ? dm.min : 0) + c;
+      const right = (vac ? '<span class="chip vac">Vacaciones</span> ' : '') + (fes ? '<span class="chip vac">Festivo</span> ' : '') +
+                    (adj ? '<span class="chip vac">Reducida</span> ' : '') + dur(w) + ' ' + diffChip(w - targetFor(f));
+      let body = '';
+      (dm ? dm.segs : []).slice().sort((a, b) => a.ini < b.ini ? -1 : 1).forEach(s => {
+        body += '<div class="si"><div class="t">' + s.ini.slice(0,5) + ' → ' + (s.open ? 'en curso' : (s.fin ? s.fin.slice(0,5) : 'sin cerrar')) +
+                (s.min ? ' · ' + dur(s.min) : '') + '</div>' +
+                '<div class="m">Inicio: ' + loc(s.ubi) + (s.fin || s.ubiFin ? '<br>Fin: ' + loc(s.ubiFin) : '') + (s.motivo ? '<br>Motivo: ' + esc(s.motivo) : '') + '</div></div>';
+      });
+      if (c > 0) body += '<div class="si"><div class="t">Compensación con bolsa · ' + dur(c) + '</div></div>';
+      list += '<details class="day"><summary>' + name + '<span>' + right + '</span></summary>' + body + '</details>';
+    }
+    h += list || '<div class="m">Sin marcajes en este periodo.</div>';
+  }
+  $('hbody').innerHTML = h;
+}
+
+$('hbody').addEventListener('click', e => {
+  const all = e.target.closest('[data-all]');
+  if (all) { H.filter = { all:true }; renderHist(); return; }
+  if (e.target.closest('a')) return;
+  const li = e.target.closest('li.clk');
+  if (li) { H.filter = { from:li.dataset.from, to:li.dataset.to, label:li.dataset.label }; H.mode = 'dia'; renderHist(); window.scrollTo(0, 0); }
+});
+$('hmode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  H.mode = b.dataset.m; if (H.mode !== 'dia') H.filter = null; renderHist();
+});
+$('yPrev').onclick = () => { H.y--; H.filter = null; renderHist(); loadYear(H.y); };
+$('yNext').onclick = () => { H.y++; H.filter = null; renderHist(); loadYear(H.y); };
+
+/* ---------- Vista VACACIONES / FESTIVOS / HORAS DEL DÍA ---------- */
+let V = { y:NOW0.getFullYear(), m:NOW0.getMonth(), range:false, start:null, mode:'vac', msg:'' };
+const AMBITO = { nacional:'Nacional', autonomico:'Andalucía', provincial:'Provincial', local:'Local', manual:'Manual' };
+const fechaCorta = f => parseD(f).toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' });
+const fechaLarga = f => parseD(f).toLocaleDateString('es-ES', { weekday:'long', day:'numeric', month:'long' });
+
+function renderVac(){
+  $('mLbl').textContent = MESES[V.m] + ' ' + V.y;
+  document.querySelectorAll('#vmode button').forEach(b => b.classList.toggle('on', b.dataset.m === V.mode));
+  const first = new Date(V.y, V.m, 1), off = (first.getDay() + 6) % 7, n = new Date(V.y, V.m + 1, 0).getDate();
+  const today = ymd(new Date());
+  let h = '';
+  for (let i = 0; i < off; i++) h += '<span></span>';
+  for (let d = 1; d <= n; d++) {
+    const f = V.y + '-' + pad(V.m + 1) + '-' + pad(d), dw = new Date(V.y, V.m, d).getDay(), we = dw === 0 || dw === 6;
+    const cls = [we ? 'we' : '', VAC.has(f) ? 'vac' : '', (S.fest[f] && !we) ? 'fest' : '', S.aj[f] ? 'adj' : '', f === today ? 'today' : '', V.start === f ? 'start' : ''].join(' ');
+    h += '<button class="' + cls + '" data-f="' + f + '"' + (we ? ' disabled' : '') + '>' + d + '</button>';
+  }
+  $('cal').innerHTML = h;
+  $('rangeBtn').hidden = V.mode !== 'vac';
+  $('rangeBtn').textContent = V.range ? 'Cancelar selección de rango' : 'Seleccionar rango';
+  const hints = {
+    vac: V.range ? 'Toca el primer y el último día del rango (solo se marcan días laborables).' : 'Toca un día para marcarlo o desmarcarlo como vacaciones.',
+    adj: 'Toca un día laborable para indicar que no trabajarás la jornada completa.',
+    fest: 'Toca un día para añadir o quitar un festivo a mano (por si falta alguno).'
+  };
+  $('vacHint').textContent = V.msg || hints[V.mode];
+
+  const mPrefix = V.y + '-' + pad(V.m + 1);
+  const delAno = S.vac.filter(f => f.slice(0,4) == V.y).length;
+  const delMes = S.vac.filter(f => f.slice(0,7) === mPrefix);
+  let menos = 0;
+  delMes.forEach(f => { const dw = parseD(f).getDay(); if (dw > 0 && dw < 6 && !S.fest[f]) menos += baseTarget(f); });
+  const st = rangeStats(mPrefix + '-01', mPrefix + '-' + pad(n), dayMap(V.y));
+  $('vacSum').innerHTML =
+    '<div>Días de vacaciones en ' + V.y + ': <b>' + delAno + '</b></div>' +
+    '<div>En ' + MESES[V.m] + ': <b>' + delMes.length + '</b> día' + (delMes.length === 1 ? '' : 's') +
+    (menos ? ' (reducen las horas del mes en <b>' + dur(menos) + '</b>)' : '') + '</div>' +
+    '<div>Festivos laborables en ' + MESES[V.m] + ': <b>' + st.fest + '</b></div>' +
+    '<div style="margin-top:6px">Horas esperadas en ' + MESES[V.m] + ': <b>' + dur(st.exp) + '</b></div>';
+
+  const items = [];
+  Object.keys(S.fest).filter(f => f.slice(0,7) === mPrefix).forEach(f =>
+    items.push({ f, html:'<span class="chip vac">Festivo</span> ' + esc(S.fest[f].nombre) + ' <span class="m">· ' + (AMBITO[S.fest[f].ambito] || esc(S.fest[f].ambito)) + '</span>' }));
+  Object.keys(S.aj).filter(f => f.slice(0,7) === mPrefix).forEach(f => {
+    const a = S.aj[f];
+    items.push({ f, html:'<span class="chip vac">' + dur(a.min) + '</span> ' + (a.compensa ? 'con cargo a bolsa' : 'ausencia justificada') + (a.motivo ? ' <span class="m">· ' + esc(a.motivo) + '</span>' : '') });
+  });
+  items.sort((a, b) => a.f < b.f ? -1 : (a.f > b.f ? 1 : 0));
+  $('monthList').innerHTML = items.length
+    ? items.map(it => '<div class="mrow"><span class="dname">' + fechaCorta(it.f) + '</span><span style="text-align:right">' + it.html + '</span></div>').join('')
+    : '<div class="m">Sin festivos ni días especiales este mes.</div>';
+}
+
+function setVac(fechas, on){
+  const set = new Set(S.vac);
+  fechas.forEach(f => on ? set.add(f) : set.delete(f));
+  S.vac = Array.from(set).sort(); syncVac(); persist();
+  op({ a:'vacaciones', fechas, on });
+  renderVac(); renderHoy(); if (TAB === 'hist') renderHist();
+}
+
+function setFest(f, on){
+  if (on) S.fest[f] = { nombre:'Festivo (manual)', ambito:'manual' }; else delete S.fest[f];
+  persist();
+  op({ a:'festivo', fecha:f, nombre:'Festivo (manual)', on });
+  renderVac(); renderHoy(); if (TAB === 'hist') renderHist();
+}
+
+function calTap(f){
+  V.msg = '';
+  if (V.mode === 'fest') { setFest(f, !S.fest[f]); return; }
+  if (V.mode === 'adj') { openAdj(f); return; }
+  // modo vacaciones
+  if (S.fest[f] && !VAC.has(f)) { V.msg = fechaLarga(f) + ': festivo (' + S.fest[f].nombre + '). No hace falta marcarlo como vacaciones.'; renderVac(); return; }
+  if (V.range) {
+    if (!V.start) { V.start = f; renderVac(); return; }
+    const on = !VAC.has(V.start);
+    let a = V.start, z = f; if (a > z) { const t = a; a = z; z = t; }
+    const fechas = [];
+    for (let d = parseD(a); ymd(d) <= z; d.setDate(d.getDate() + 1)) {
+      const dw = d.getDay(), g = ymd(d);
+      if (dw > 0 && dw < 6 && !(on && S.fest[g])) fechas.push(g);
+    }
+    V.start = null; V.range = false;
+    setVac(fechas, on);
+  } else {
+    setVac([f], !VAC.has(f));
+  }
+}
+
+$('cal').addEventListener('click', e => {
+  const b = e.target.closest('button[data-f]'); if (!b || b.disabled) return;
+  calTap(b.dataset.f);
+});
+$('vmode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  V.mode = b.dataset.m; V.range = false; V.start = null; V.msg = ''; renderVac();
+});
+$('rangeBtn').onclick = () => { V.range = !V.range; V.start = null; V.msg = ''; renderVac(); };
+$('mPrev').onclick = () => { V.m--; if (V.m < 0) { V.m = 11; V.y--; } V.msg = ''; renderVac(); };
+$('mNext').onclick = () => { V.m++; if (V.m > 11) { V.m = 0; V.y++; } V.msg = ''; renderVac(); };
+
+/* ---------- Jornada reducida de un día concreto ---------- */
+let ADJ = null;
+function openAdj(f){
+  const b = baseDay(f);
+  if (b <= 0) {
+    V.msg = fechaLarga(f) + ' no es laborable (fin de semana, vacaciones o festivo): no necesita ajuste.';
+    renderVac(); return;
+  }
+  ADJ = f;
+  const a = S.aj[f];
+  $('adjTitle').textContent = fechaLarga(f);
+  $('adjNormal').textContent = 'Jornada normal: ' + dur(b);
+  $('adjH').value = a ? a.min / 60 : '';
+  $('adjMode').value = a && a.compensa ? 'bolsa' : 'just';
+  $('adjMot').value = a ? a.motivo : '';
+  $('adjDel').hidden = !a;
+  updateAdjInfo();
+  $('adjDlg').showModal();
+}
+function updateAdjInfo(){
+  const b = baseDay(ADJ), info = $('adjInfo');
+  const h = parseFloat(String($('adjH').value).replace(',', '.'));
+  if (isNaN(h) || h < 0) { info.textContent = 'Indica cuántas horas trabajarás ese día.'; $('adjSave').disabled = true; return; }
+  const min = Math.round(h * 60);
+  if (min >= b) { info.textContent = 'Las horas deben ser menos que la jornada normal (' + dur(b) + ').'; $('adjSave').disabled = true; return; }
+  const falta = b - min;
+  let t = 'Faltan ' + dur(falta) + ' respecto a la jornada normal.';
+  if ($('adjMode').value === 'bolsa') {
+    t += ' Se descontarán de tu bolsa (saldo actual: ' + (S.bolsa < 0 ? '−' : '') + dur(Math.abs(S.bolsa)) + ').';
+    if (falta > Math.max(0, S.bolsa)) t += ' No alcanza: la bolsa quedaría en negativo.';
+  } else {
+    t += ' No afecta a la bolsa (ausencia justificada).';
+  }
+  info.textContent = t; $('adjSave').disabled = false;
+}
+$('adjH').oninput = updateAdjInfo;
+$('adjMode').onchange = updateAdjInfo;
+$('adjCancel').onclick = () => $('adjDlg').close();
+$('adjSave').onclick = () => {
+  const h = parseFloat(String($('adjH').value).replace(',', '.'));
+  const min = Math.round(h * 60), compensa = $('adjMode').value === 'bolsa', motivo = $('adjMot').value.trim();
+  S.aj[ADJ] = { min, compensa, motivo }; persist();
+  op({ a:'ajusteDia', fecha:ADJ, minutos:min, compensa, motivo });
+  $('adjDlg').close(); renderAll(); renderVac();
+};
+$('adjDel').onclick = () => {
+  delete S.aj[ADJ]; persist();
+  op({ a:'ajusteDia', fecha:ADJ, borrar:true });
+  $('adjDlg').close(); renderAll(); renderVac();
+};
+
+/* ---------- Pestañas ---------- */
+let TAB = 'hoy';
+function showTab(t){
+  TAB = t;
+  $('v-hoy').hidden = t !== 'hoy'; $('v-hist').hidden = t !== 'hist'; $('v-vac').hidden = t !== 'vac';
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  window.scrollTo(0, 0);
+  if (t === 'hist') { renderHist(); loadYear(H.y); }
+  if (t === 'vac') { renderVac(); loadYear(V.y); }
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+/* ---------- Ajustes ---------- */
+function openCfg(){
+  const f = ymd(new Date());
+  $('url').value = S.url; $('tok').value = S.token;
+  $('jh').value = baseTarget(f) / 60; $('jd').value = f;
+  $('jinfo').textContent = 'Jornada actual: ' + dur(baseTarget(f)) + ' al día.';
+  const list = S.jornadas.slice().sort((a, b) => a.desde < b.desde ? 1 : -1);
+  $('jlist').innerHTML = list.length
+    ? '<div class="m" style="margin-bottom:4px">Historial de jornadas</div>' + list.map(j => '<div>Desde ' + j.desde.split('-').reverse().join('/') + ': <b>' + dur(j.min) + '</b></div>').join('')
+    : '';
+  $('prov').value = S.centro ? S.centro.prov : '';
+  $('muni').value = S.centro ? S.centro.nombre : '';
+  $('festInfo').textContent = S.centro ? 'Centro actual: ' + S.centro.nombre + ' (' + S.centro.provNombre + ').' : '';
+  if (S.centro) loadMunis().then(() => { if (!$('muniSel').hidden) $('muniSel').value = S.centro.slug; });
+  else { $('muniSel').hidden = false; $('muni').hidden = true; $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>'; }
+  fillAlarmUI();
+  $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
+  $('lockChk').checked = lockWanted() && BIO_OK;
+  $('lockChk').disabled = !BIO_OK;
+  $('lockInfo').textContent = BIO_OK
+    ? 'La app se bloquea al abrirla y tras 1 minuto en segundo plano. Para desactivarlo hay que verificarse antes.'
+    : 'Este navegador o dispositivo no permite huella/rostro (o la página no usa HTTPS): la app no puede bloquearse.';
+  $('dlg').showModal();
+}
+$('cfgBtn').onclick = openCfg;
+$('cancel').onclick = () => $('dlg').close();
+$('save').onclick = () => {
+  S.url = $('url').value.trim(); S.token = $('tok').value.trim();
+  const h = parseFloat(String($('jh').value).replace(',', '.'));
+  if (!isNaN(h) && h > 0) {
+    const min = Math.round(h * 60), desde = $('jd').value || ymd(new Date());
+    if (baseTarget(desde) !== min) {
+      S.jornadas = S.jornadas.filter(j => j.desde !== desde).concat([{ desde, min }]);
+      op({ a:'jornada', desde, minutos:min });
+    }
+  }
+  persist(); $('dlg').close(); flush(); renderAll();
+};
+
+/* ---------- Bloqueo con huella / rostro (WebAuthn) ---------- */
+const LOCK_AFTER_MS = 60000; // vuelve a pedir identificación tras 1 min en segundo plano
+let BIO_OK = false, LOCKED = false, unlocking = false, started = false, hiddenAt = 0;
+const b64 = buf => btoa(String.fromCharCode.apply(null, new Uint8Array(buf)));
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const lockWanted = () => S.lockOn !== false;
+
+async function bioAvailable(){
+  try { return !!(window.isSecureContext && window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+  catch (e) { return false; }
+}
+async function bioRegister(){
+  const c = await navigator.credentials.create({ publicKey:{
+    challenge: rnd(32),
+    rp: { name:'BayaHoras' },
+    user: { id: rnd(16), name:'bayahoras', displayName:'BayaHoras' },
+    pubKeyCredParams: [{ type:'public-key', alg:-7 }, { type:'public-key', alg:-257 }],
+    authenticatorSelection: { authenticatorAttachment:'platform', userVerification:'required', residentKey:'discouraged' },
+    attestation: 'none', timeout: 60000
+  }});
+  S.cred = b64(c.rawId); persist();
+}
+async function bioAuth(){
+  if (!S.cred) return bioRegister();
+  await navigator.credentials.get({ publicKey:{
+    challenge: rnd(32),
+    allowCredentials: [{ type:'public-key', id: unb64(S.cred), transports:['internal'] }],
+    userVerification: 'required', timeout: 60000
+  }});
+}
+
+function showLock(msg){
+  LOCKED = true;
+  $('lockMsg').textContent = msg || 'Verifica tu identidad para continuar.';
+  $('reregBtn').hidden = true;
+  $('lock').hidden = false;
+}
+async function tryUnlock(register){
+  if (unlocking) return;
+  unlocking = true;
+  try {
+    if (register) await bioRegister(); else await bioAuth();
+    LOCKED = false; $('lock').hidden = true;
+    if (!started) { started = true; afterUnlock(); } else { render(); flush(); }
+  } catch (e) {
+    $('lockMsg').textContent = 'No se pudo verificar tu identidad. Inténtalo de nuevo.';
+    $('reregBtn').hidden = false;
+  }
+  unlocking = false;
+}
+function afterUnlock(){ if (!S.url) openCfg(); else flush(); }
+
+$('unlockBtn').onclick = () => tryUnlock(false);
+$('reregBtn').onclick = () => tryUnlock(true);
+
+$('lockChk').onchange = async e => {
+  const want = e.target.checked;
+  try {
+    if (want) { await bioAuth(); S.lockOn = true; }       // activar: registra la huella/rostro si aún no hay credencial
+    else { if (S.cred) await bioAuth(); S.lockOn = false; } // desactivar: exige verificarse
+    persist();
+  } catch (err) { e.target.checked = !want; }
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (BIO_OK && lockWanted() && !LOCKED && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER_MS) {
+    showLock('Sesión bloqueada.'); tryUnlock(false);
+  } else if (!LOCKED) { render(); flush(); }
+});
+
+async function boot(){
+  renderAll();
+  BIO_OK = await bioAvailable();
+  if (lockWanted() && BIO_OK) { showLock(); tryUnlock(false); return; }
+  if (lockWanted() && !BIO_OK) $('err').textContent = 'Aviso: este navegador no admite huella/rostro; la app queda sin bloqueo.';
+  started = true; afterUnlock();
+}
+
+/* ---------- Centro de trabajo y festivos (dataset abierto de la Junta de Andalucía) ---------- */
+const API_BASE = 'https://datos.juntadeandalucia.es/api/v0/work-calendar';
+const PROVS = [['ALMERÍA','Almería'],['CÁDIZ','Cádiz'],['CÓRDOBA','Córdoba'],['GRANADA','Granada'],['HUELVA','Huelva'],['JAÉN','Jaén'],['MÁLAGA','Málaga'],['SEVILLA','Sevilla']];
+let MUNIS = [], DS = null;
+const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const titleCase = t => String(t).toLowerCase().replace(/(^|[\s\-(])(\S)/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|El|Y)\b/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
+const qs = o => Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
+$('prov').innerHTML = '<option value="">Provincia…</option>' + PROVS.map(p => '<option value="' + p[0] + '">' + p[1] + '</option>').join('');
+
+// El dataset trae la fecha como número AAAAMMDD (p. ej. 20260421) y también como "2026-04-21T00:00:00Z"
+function isoOf(v){
+  const t = String(v == null ? '' : v).trim();
+  let m = t.match(/^(\d{4})(\d{2})(\d{2})$/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return null;
+}
+function recordsOf(node, out){
+  if (Array.isArray(node)) { node.forEach(n => recordsOf(n, out)); return; }
+  if (node && typeof node === 'object') {
+    if ('date' in node || 'dateformat' in node) out.push(node);
+    else Object.values(node).forEach(v => recordsOf(v, out));
+  }
+}
+// "event" siempre vale VEVENT: el nombre está en "description"
+function holidayName(tipo, desc){
+  if (tipo === 'LOCAL') return 'Fiesta local';
+  if (/^FIESTA LABORAL/i.test(desc)) return 'Fiesta laboral';
+  return titleCase(desc);
+}
+
+// Descarga una vez el dataset completo (≈2 MB) con todos los años y municipios
+function fromStatic(){
+  const F = window.BH_FEST;
+  if (!F || !F.laboral || !F.locales) return null;
+  const out = [];
+  Object.keys(F.laboral).forEach(y => F.laboral[y].forEach(a => out.push({ f:a[0], tipo:'LABORAL', prov:'', muni:'', desc:a[1] })));
+  Object.keys(F.locales).forEach(p => Object.keys(F.locales[p]).forEach(m => F.locales[p][m].forEach(f => out.push({ f, tipo:'LOCAL', prov:p, muni:m, desc:'FIESTA LOCAL' }))));
+  return out.length ? out : null;
+}
+let DS_SRC = '';
+async function getDataset(){
+  if (DS) return DS;
+  const st = fromStatic();
+  if (st) { DS_SRC = 'fichero'; return (DS = st); }
+  DS_SRC = 'internet';
+  const r = await fetch(API_BASE + '/all?format=json');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const recs = []; recordsOf(await r.json(), recs);
+  const out = [];
+  recs.forEach(x => {
+    const f = isoOf(x.date) || isoOf(x.dateformat); if (!f) return;
+    out.push({ f, tipo:String(x.type || '').toUpperCase(), prov:String(x.province || ''), muni:String(x.municipality || ''), desc:String(x.description || '') });
+  });
+  if (!out.length) throw new Error('formato inesperado');
+  return (DS = out);
+}
+// Alternativa si el navegador no puede descargarlo (CORS): lo hace el script de Google y devuelve solo lo necesario
+async function viaScript(accion, params){
+  if (!S.url) throw new Error('sin conexión con la hoja');
+  const r = await fetch(S.url + '?accion=' + accion + '&' + qs(params) + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+  const j = await r.json();
+  if (!j.ok) throw new Error(/slice|desconocid/i.test(j.error || '') ? 'el script de Google no está actualizado: pega el nuevo Code.gs y crea una nueva versión de la implementación' : (j.error || 'error'));
+  return j.items;
+}
+
+async function loadMunis(){
+  const p = $('prov').value;
+  MUNIS = [];
+  $('muniSel').hidden = false; $('muni').hidden = true;
+  if (!p) { $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>'; return; }
+  $('muniSel').innerHTML = '<option value="">Cargando municipios…</option>';
+  try {
+    let list;
+    try { const ds = await getDataset(); list = Array.from(new Set(ds.filter(r => r.tipo === 'LOCAL' && norm(r.prov) === norm(p)).map(r => r.muni))); }
+    catch (e) { list = await viaScript('municipiosAll', { prov:p }); }
+    MUNIS = list.filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+    if (!MUNIS.length) throw new Error('lista vacía');
+    $('muniSel').innerHTML = '<option value="">Elige el municipio…</option>' + MUNIS.map(m => '<option value="' + esc(m) + '">' + esc(titleCase(m)) + '</option>').join('');
+    $('festInfo').textContent = '';
+  } catch (e) {
+    $('muniSel').hidden = true; $('muni').hidden = false;
+    $('festInfo').textContent = 'No se pudo cargar la lista de municipios (' + e.message + '): escribe el nombre del municipio.';
+  }
+}
+
+function applyFest(y, items){
+  Object.keys(S.fest).forEach(f => { if (f.slice(0,4) === String(y) && S.fest[f].ambito !== 'manual') delete S.fest[f]; });
+  items.forEach(it => { S.fest[it.fecha] = { nombre:it.nombre, ambito:it.ambito }; });
+}
+
+async function loadFestivos(){
+  const info = $('festInfo'), btn = $('loadFest');
+  const p = $('prov').value, txt = ($('muni').hidden ? $('muniSel').value : $('muni').value).trim();
+  if (!p || !txt) { info.textContent = 'Elige la provincia y el municipio.'; return; }
+  const m = MUNIS.find(x => norm(x) === norm(txt));
+  const muni = m || txt.toUpperCase(), nombre = m ? titleCase(m) : txt;
+  const provNombre = (PROVS.find(x => x[0] === p) || [p, p])[1];
+  btn.disabled = true; info.textContent = 'Descargando festivos…';
+  let items = [];
+  try {
+    const ds = await getDataset();
+    const map = new Map();
+    ds.forEach(r => {
+      if (r.tipo === 'LABORAL' || (r.tipo === 'LOCAL' && norm(r.prov) === norm(p) && norm(r.muni) === norm(muni))) {
+        const it = { fecha:r.f, nombre:holidayName(r.tipo, r.desc), ambito:r.tipo === 'LOCAL' ? 'local' : 'autonomico' };
+        const prev = map.get(it.fecha); if (!prev || it.ambito === 'local') map.set(it.fecha, it);
+      }
+    });
+    items = Array.from(map.values());
+  } catch (e) {
+    try { items = await viaScript('festivosAll', { prov:p, muni }); }
+    catch (e2) { info.textContent = 'No se pudieron descargar los festivos (' + e2.message + '). Comprueba la conexión o añádelos a mano en Vacaciones > Festivos.'; btn.disabled = false; return; }
+  }
+  if (!items.some(i => i.ambito === 'local')) {
+    info.textContent = 'No hay fiestas locales publicadas para "' + nombre + '" en ' + provNombre + ': elige el municipio de la lista.';
+    btn.disabled = false; return;
+  }
+  const porAnio = {};
+  items.forEach(i => { const y = i.fecha.slice(0, 4); (porAnio[y] = porAnio[y] || []).push(i); });
+  const anios = Object.keys(porAnio).sort();
+  anios.forEach(y => { applyFest(y, porAnio[y]); op({ a:'festivos', year:Number(y), items:porAnio[y] }); });
+  S.centro = { prov:p, provNombre, slug:muni, nombre };
+  op({ a:'centro', prov:p, provNombre, slug:muni, nombre });
+  persist();
+  info.textContent = 'Festivos cargados para ' + nombre + ': ' + anios.map(y => y + ' (' + porAnio[y].length + ')').join(', ') + '.' + (DS_SRC === 'fichero' && window.BH_FEST ? ' Datos de la Junta descargados el ' + window.BH_FEST.generado + '.' : '');
+  renderAll(); renderVac();
+  btn.disabled = false;
+}
+$('prov').onchange = () => { $('muni').value = ''; loadMunis(); };
+$('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>';
+$('loadFest').onclick = loadFestivos;
+
+/* ---------- Alarma de fin de jornada ---------- */
+S.alarm = Object.assign({ min:0, nombre:'', wake:false }, S.alarm || {});
+
+// El archivo .mp3 se guarda en IndexedDB (localStorage no admite archivos grandes)
+const idb = {
+  open(){ return new Promise((res, rej) => { const r = indexedDB.open('bayahoras', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async get(k){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv').objectStore('kv').get(k); t.onsuccess = () => res(t.result); t.onerror = () => rej(t.error); }); },
+  async set(k, v){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); },
+  async del(k){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+};
+
+const alarmAudio = new Audio();
+alarmAudio.loop = true; alarmAudio.preload = 'auto';
+let ALARM_URL = null, primedSrc = undefined, actx = null, ringTimer = null, ringStopT = null, RINGING = false, TESTING = false, wl = null, wakeWant = null;
+
+async function loadAlarmSound(){
+  try {
+    const b = await idb.get('alarma');
+    if (ALARM_URL) { URL.revokeObjectURL(ALARM_URL); ALARM_URL = null; }
+    if (b) { ALARM_URL = URL.createObjectURL(b); alarmAudio.src = ALARM_URL; }
+    else { alarmAudio.removeAttribute('src'); alarmAudio.load(); }
+    primedSrc = undefined;
+  } catch (e) {}
+}
+
+// Un toque del usuario "desbloquea" el audio para poder sonar después sin interacción
+function primeAudio(){
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+    if (ALARM_URL && primedSrc !== ALARM_URL) {
+      primedSrc = ALARM_URL;
+      alarmAudio.muted = true;
+      const pr = alarmAudio.play();
+      if (pr && pr.then) pr.then(() => { alarmAudio.pause(); alarmAudio.currentTime = 0; alarmAudio.muted = false; }).catch(() => { alarmAudio.muted = false; primedSrc = undefined; });
+    }
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', primeAudio);
+
+function beepPattern(){
+  try {
+    if (!actx) return;
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime;
+    for (let i = 0; i < 4; i++) {
+      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * 0.6;
+      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      o.start(t); o.stop(t + 0.45);
+    }
+  } catch (e) {}
+}
+
+function startRing(msg, test){
+  stopRing();
+  RINGING = true; TESTING = !!test;
+  $('alarmMsg').textContent = msg; $('alarmBanner').hidden = false; $('alTest').textContent = 'Parar';
+  try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+  if (ALARM_URL) {
+    alarmAudio.muted = false; alarmAudio.currentTime = 0;
+    const pr = alarmAudio.play();
+    if (pr && pr.catch) pr.catch(() => { beepPattern(); ringTimer = setInterval(beepPattern, 3000); });
+  } else {
+    beepPattern(); ringTimer = setInterval(beepPattern, 3000);
+  }
+  ringStopT = setTimeout(stopRing, 60000); // se silencia sola al minuto
+}
+function stopRing(){
+  RINGING = false; TESTING = false;
+  $('alarmBanner').hidden = true; $('alTest').textContent = 'Probar';
+  try { alarmAudio.pause(); alarmAudio.currentTime = 0; } catch (e) {}
+  clearInterval(ringTimer); clearTimeout(ringStopT); ringTimer = ringStopT = null;
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+}
+
+// Hora de salida propuesta: si hay bolsa a favor, se resta de lo que falta; si no, solo cuenta la jornada
+function exitInfo(now){
+  const f = ymd(now), target = targetFor(f);
+  const total = workedToday(now) + compFor(f);
+  const rem = Math.max(0, target - total);
+  const use = S.bolsa > 0 ? Math.min(S.bolsa, rem) : 0;
+  return { target, total, rem, use, remProp: rem - use,
+           normal: new Date(now.getTime() + rem * 60000), prop: new Date(now.getTime() + (rem - use) * 60000) };
+}
+
+const minTxt = m => m < 60 ? Math.max(1, Math.ceil(m)) + ' min' : dur(m);
+function checkAlarm(){
+  const want = !!(S.alarm.min && S.alarm.wake && S.open);
+  if (want !== wakeWant) { wakeWant = want; syncWake(); }
+  if (!S.alarm.min || !S.open) return;
+  const now = new Date(), f = ymd(now);
+  if (S.alarmDay === f) return; // una sola vez al día
+  const x = exitInfo(now);
+  if (x.target <= 0) return;
+  if (x.remProp <= S.alarm.min) {
+    S.alarmDay = f; persist();
+    startRing(x.remProp <= 0 ? 'Ya puedes salir: has completado tu jornada.' : 'Quedan ' + minTxt(x.remProp) + ' para tu hora de salida (' + hm(x.prop) + ').');
+  }
+}
+
+async function syncWake(){
+  try {
+    const want = !!(S.alarm.min && S.alarm.wake && S.open && !document.hidden);
+    if (want && !wl && navigator.wakeLock) {
+      wl = await navigator.wakeLock.request('screen');
+      wl.addEventListener('release', () => { wl = null; });
+    } else if (!want && wl) { await wl.release(); wl = null; }
+  } catch (e) { wl = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncWake(); });
+
+function fillAlarmUI(){
+  $('alMin').value = String(S.alarm.min || 0);
+  $('alWake').checked = !!S.alarm.wake;
+  $('alName').textContent = S.alarm.nombre ? 'Sonido: ' + S.alarm.nombre : 'Sin sonido elegido: se usará un pitido.';
+}
+$('alMin').onchange = () => { S.alarm.min = parseInt($('alMin').value, 10) || 0; S.alarmDay = ''; persist(); wakeWant = null; renderHoy(); };
+$('alWake').onchange = () => { S.alarm.wake = $('alWake').checked; persist(); wakeWant = null; };
+$('alPick').onclick = () => $('alFile').click();
+$('alFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 10 * 1024 * 1024) { $('alName').textContent = 'El archivo pesa más de 10 MB: elige uno más corto.'; e.target.value = ''; return; }
+  try { await idb.set('alarma', f); S.alarm.nombre = f.name; persist(); await loadAlarmSound(); primeAudio(); fillAlarmUI(); }
+  catch (err) { $('alName').textContent = 'No se pudo guardar el sonido en este dispositivo.'; }
+  e.target.value = '';
+};
+$('alDel').onclick = async () => { try { await idb.del('alarma'); } catch (e) {} S.alarm.nombre = ''; persist(); await loadAlarmSound(); fillAlarmUI(); };
+$('alTest').onclick = () => { if (RINGING) { stopRing(); return; } primeAudio(); startRing('Prueba de alarma', true); };
+$('alarmStop').onclick = stopRing;
+$('dlg').addEventListener('close', () => { if (TESTING) stopRing(); });
+loadAlarmSound();
+
+/* ---------- Configuración rápida ---------- */
+// Opcional: escribe aquí la URL /exec (y el token si lo usas) para que la app venga ya configurada.
+// OJO: si publicas este archivo en un repositorio público, cualquiera que lo vea podrá leer y escribir en tu hoja.
+const DEFAULT_URL = '';
+const DEFAULT_TOKEN = '';
+
+(function configFromLink(){
+  try {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const u = h.get('u');
+    if (u && /^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) {
+      S.url = u;
+      if (h.get('t')) S.token = h.get('t');
+      persist();
+      history.replaceState(null, '', location.pathname + location.search); // quita la URL de la barra de direcciones
+    }
+  } catch (e) {}
+  if (!S.url && DEFAULT_URL) { S.url = DEFAULT_URL; if (DEFAULT_TOKEN) S.token = DEFAULT_TOKEN; persist(); }
+})();
+
+$('pasteBtn').onclick = async () => {
+  try {
+    const t = (await navigator.clipboard.readText()).trim();
+    if (t) $('url').value = t;
+  } catch (e) { $('url').focus(); }
+};
+$('shareCfg').onclick = async () => {
+  const link = location.origin + location.pathname + '#u=' + S.url + (S.token ? '&t=' + encodeURIComponent(S.token) : '');
+  try {
+    if (navigator.share) await navigator.share({ title:'BayaHoras', text:'Configuración de BayaHoras', url:link });
+    else { await navigator.clipboard.writeText(link); $('shareInfo').textContent = 'Enlace copiado. Pégalo donde quieras enviártelo.'; }
+  } catch (e) {}
+};
+
+/* ---------- Arranque ---------- */
+function renderAll(){ renderHoy(); if (TAB === 'hist') renderHist(); if (TAB === 'vac') renderVac(); }
+function render(){ renderHoy(); }
+$('toggle').onclick = toggle;
+$('compBtn').onclick = compensar;
+window.addEventListener('online', flush);
+setInterval(render, 1000);
+
+(function icon(){
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 180;
+    const x = c.getContext('2d');
+    x.fillStyle = '#0f766e'; x.fillRect(0, 0, 180, 180);
+    x.fillStyle = '#ffffff'; x.font = 'bold 84px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('BH', 90, 96);
+    const url = c.toDataURL('image/png');
+    ['apple-touch-icon', 'icon'].forEach(r => { const l = document.createElement('link'); l.rel = r; l.href = url; document.head.appendChild(l); });
+  } catch (e) {}
+})();
+
+boot();
+</script>
+</body>
+</html>
