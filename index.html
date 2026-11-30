@@ -2,9 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>
-<h1>BayaHoras</h1>
-</title>
+<title>BayaHoras</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -110,13 +108,15 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
 #alarmBanner{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:120;background:var(--warn);color:var(--acc-txt);
   border-radius:14px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.35)}
 #alarmBanner button{background:var(--acc-txt);color:var(--warn);border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:15px;font-family:inherit;flex:none}
+.fxbtn{padding:4px 10px;font-size:12px;margin-top:6px}
+#forgetCard{border-color:var(--warn);background:rgba(180,83,9,.10)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <div><h1><span style="color: #041239;">Baya</span><span style="color: #CD2D3B;">Horas</span></h1><div class="date" id="date"></div></div>
+    <div><h1>BayaHoras</h1><div class="date" id="date"></div></div>
     <div style="display:flex;gap:8px;align-items:center">
       <span class="pill" id="sync">sin configurar</span>
       <button class="icon-btn gear" id="cfgBtn" aria-label="Ajustes">
@@ -127,6 +127,13 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
 
   <!-- HOY -->
   <div id="v-hoy">
+    <section class="card" id="forgetCard" hidden>
+      <div id="forgetMsg" style="font-weight:600"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="sec-btn" style="margin:0" id="forgetKeep" type="button">Sigo trabajando</button>
+        <button class="main-btn" style="margin:0;padding:12px;font-size:16px" id="forgetFix" type="button">Corregir ahora</button>
+      </div>
+    </section>
     <section class="card">
       <div class="clock" id="worked">0h 00m</div>
       <div class="sub" id="state">Jornada sin iniciar</div>
@@ -153,7 +160,7 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     </section>
 
     <section class="card">
-      <h2>Fichajes de hoy</h2>
+      <div class="rowh"><h2 style="margin:0">Fichajes de hoy</h2><button class="icon-btn fxbtn" id="addToday" type="button">Añadir tramo</button></div>
       <ul id="list"></ul>
     </section>
   </div>
@@ -219,6 +226,26 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
 </div>
 <label id="hapt" aria-hidden="true" style="position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none"><input type="checkbox" switch tabindex="-1"></label>
 
+<dialog id="fxDlg">
+  <h1 id="fxTitle" style="margin-bottom:4px">Corregir fichaje</h1>
+  <div class="m" id="fxHelp" style="margin-bottom:12px"></div>
+  <label for="fxFecha">Fecha</label>
+  <input type="date" id="fxFecha">
+  <div class="two" style="margin-top:12px">
+    <div><label for="fxIni">Hora de inicio</label><input type="time" id="fxIni"></div>
+    <div><label for="fxFin">Hora de fin</label><input type="time" id="fxFin"></div>
+  </div>
+  <label for="fxMot" style="margin-top:12px">Motivo de la corrección (obligatorio)</label>
+  <input type="text" id="fxMot" placeholder="Ej.: olvidé finalizar, fiché tarde…" autocomplete="off">
+  <div class="m" style="margin-top:8px">Queda registrado qué había antes, qué se cambió, cuándo y por qué. El fichaje se marca como corregido.</div>
+  <div class="err" id="fxErr"></div>
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <button class="sec-btn" style="margin:0" id="fxCancel" type="button">Cancelar</button>
+    <button class="main-btn" style="margin:0;padding:14px;font-size:16px" id="fxSave" type="button">Guardar</button>
+  </div>
+  <button class="linkbtn" id="fxDel" type="button" hidden>Anular este fichaje</button>
+</dialog>
+
 <dialog id="adjDlg">
   <h1 id="adjTitle" style="margin-bottom:4px;text-transform:capitalize"></h1>
   <div class="m" id="adjNormal" style="margin-bottom:12px"></div>
@@ -263,6 +290,19 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   <div class="m" style="margin-top:6px">Los festivos aparecen en el calendario de vacaciones. Datos abiertos de la <a href="https://www.juntadeandalucia.es/datosabiertos/portal.html" target="_blank" rel="noopener">Junta de Andalucía</a> (calendario de días inhábiles); si hay dudas, consulta el calendario oficial.</div>
 
   <hr>
+  <h2>Fichaje olvidado</h2>
+  <label for="forgetH">Avisar si un fichaje lleva abierto más de</label>
+  <select id="forgetH">
+    <option value="0">No avisar</option>
+    <option value="8">8 horas</option>
+    <option value="10">10 horas</option>
+    <option value="12">12 horas</option>
+    <option value="14">14 horas</option>
+    <option value="16">16 horas</option>
+  </select>
+  <div class="m" style="margin-top:6px">Se muestra un aviso en la app y, en el móvil, una notificación aunque la app esté cerrada. Si queda abierto un fichaje de un día anterior, la app siempre lo avisa al abrirla.</div>
+
+  <hr>
   <h2>Alarma de fin de jornada</h2>
   <label for="alMin">Avisar cuando falten</label>
   <select id="alMin">
@@ -291,6 +331,8 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     <input type="checkbox" id="lockChk" style="width:22px;height:22px;flex:none"> Pedir huella o reconocimiento facial al abrir
   </label>
   <div class="m" id="lockInfo" style="margin-top:6px"></div>
+  <button class="icon-btn" id="bioDiag" type="button" style="margin-top:8px">Diagnóstico de huella</button>
+  <pre class="m" id="bioDiagOut" style="white-space:pre-wrap;word-break:break-word;margin:6px 0 0"></pre>
 
   <hr>
   <h2>Conexión con Google</h2>
@@ -329,7 +371,7 @@ const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (
 
 /* ---------- Estado ---------- */
 const KEY = 'fichaje.v1';
-let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'' };
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'', forgetH:12, forgetPlan:null, forgetSeen:'' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 (function prune(){
   const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
@@ -482,6 +524,7 @@ async function toggle(){
   if (canVib) { try { navigator.vibrate(wasOpen ? [60, 60, 60] : 80); } catch (e) {} } // 1 pulso al iniciar, 2 al finalizar
   if (wasOpen) stopRing();
   syncWake();
+  refreshForget();
   renderAll();
 }
 
@@ -569,9 +612,11 @@ function renderHoy(){
   const rows = day.segs.slice().sort((a, b) => a.ini < b.ini ? 1 : -1);
   let li = '';
   rows.forEach(s => {
-    if (s.open) li += '<li><span class="t">' + s.ini.slice(0,5) + ' → en curso</span><div class="m">' + loc(s.ubi) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div></li>';
-    else li += '<li><span class="t">' + s.ini.slice(0,5) + ' → ' + (s.fin ? s.fin.slice(0,5) : '—') + '</span> · ' + dur(s.min) +
-      '<div class="m">' + loc(s.ubi) + ' → ' + loc(s.ubiFin) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div></li>';
+    const fx = '<button class="icon-btn fxbtn" data-fx="' + esc(s.id) + '">Editar</button>';
+    const cor = s.corr ? ' · corregido' : '';
+    if (s.open) li += '<li><span class="t">' + s.ini.slice(0,5) + ' → en curso</span><div class="m">' + loc(s.ubi) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div>' + fx + '</li>';
+    else li += '<li><span class="t">' + s.ini.slice(0,5) + ' → ' + (s.fin ? s.fin.slice(0,5) : '—') + '</span> · ' + dur(s.min) + cor +
+      '<div class="m">' + loc(s.ubi) + ' → ' + loc(s.ubiFin) + (s.motivo ? ' · ' + esc(s.motivo) : '') + '</div>' + fx + '</li>';
   });
   if (comp > 0) li += '<li><span class="t">Compensación con bolsa</span> · ' + dur(comp) + '</li>';
   $('list').innerHTML = li || '<li class="m">Aún no hay fichajes hoy.</li>';
@@ -581,6 +626,7 @@ function renderHoy(){
   if (!S.url) { sy.textContent = 'sin configurar'; sy.className = 'pill pend'; }
   else if (S.queue.length) { sy.textContent = S.queue.length + ' pendiente' + (S.queue.length > 1 ? 's' : ''); sy.className = 'pill pend'; }
   else { sy.textContent = 'sincronizado'; sy.className = 'pill ok'; }
+  renderForget(now);
   checkAlarm();
 }
 
@@ -652,7 +698,8 @@ function renderHist(){
     const st = rangeStats(flt.from, flt.to, map);
     h += '<div class="rowh" style="margin-bottom:6px"><b style="text-transform:capitalize">' + esc(flt.label) + '</b>' +
          (flt.all ? '' : '<button class="icon-btn" data-all="1">Todo el año</button>') + '</div>' +
-         '<div class="m" style="margin-bottom:8px">' + statsLine(st) + '</div>';
+         '<div class="m" style="margin-bottom:8px">' + statsLine(st) + '</div>' +
+         '<button class="icon-btn fxbtn" data-add="' + (flt.to < ymd(new Date()) ? flt.to : ymd(new Date())) + '" style="margin:0 0 8px">Añadir tramo olvidado</button>';
     let list = '';
     for (let d = parseD(flt.to); ymd(d) >= flt.from; d.setDate(d.getDate() - 1)) {
       const f = ymd(d), dm = map[f], c = compFor(f), vac = VAC.has(f), fes = S.fest[f], adj = S.aj[f], dw = d.getDay();
@@ -664,14 +711,15 @@ function renderHist(){
       }
       const w = (dm ? dm.min : 0) + c;
       const right = (vac ? '<span class="chip vac">Vacaciones</span> ' : '') + (fes ? '<span class="chip vac">Festivo</span> ' : '') +
-                    (adj ? '<span class="chip vac">Reducida</span> ' : '') + dur(w) + ' ' + diffChip(w - targetFor(f));
+                    (adj ? '<span class="chip vac">Reducida</span> ' : '') + ((dm && dm.segs.some(x => x.corr)) ? '<span class="chip vac">Corregido</span> ' : '') + dur(w) + ' ' + diffChip(w - targetFor(f));
       let body = '';
       (dm ? dm.segs : []).slice().sort((a, b) => a.ini < b.ini ? -1 : 1).forEach(s => {
         body += '<div class="si"><div class="t">' + s.ini.slice(0,5) + ' → ' + (s.open ? 'en curso' : (s.fin ? s.fin.slice(0,5) : 'sin cerrar')) +
                 (s.min ? ' · ' + dur(s.min) : '') + '</div>' +
-                '<div class="m">Inicio: ' + loc(s.ubi) + (s.fin || s.ubiFin ? '<br>Fin: ' + loc(s.ubiFin) : '') + (s.motivo ? '<br>Motivo: ' + esc(s.motivo) : '') + '</div></div>';
+                '<div class="m">Inicio: ' + loc(s.ubi) + (s.fin || s.ubiFin ? '<br>Fin: ' + loc(s.ubiFin) : '') + (s.motivo ? '<br>Motivo: ' + esc(s.motivo) : '') + (s.corr ? '<br>Corregido: ' + esc(s.motCorr || '') : '') + '</div><button class="icon-btn fxbtn" data-fx="' + esc(s.id) + '">Editar</button></div>';
       });
       if (c > 0) body += '<div class="si"><div class="t">Compensación con bolsa · ' + dur(c) + '</div></div>';
+      body += '<button class="icon-btn fxbtn" data-add="' + f + '">Añadir tramo a este día</button>';
       list += '<details class="day"><summary>' + name + '<span>' + right + '</span></summary>' + body + '</details>';
     }
     h += list || '<div class="m">Sin marcajes en este periodo.</div>';
@@ -680,6 +728,8 @@ function renderHist(){
 }
 
 $('hbody').addEventListener('click', e => {
+  const fxb = e.target.closest('[data-fx]'); if (fxb) { openFix(fxb.dataset.fx); return; }
+  const adb = e.target.closest('[data-add]'); if (adb) { openFixNew(adb.dataset.add); return; }
   const all = e.target.closest('[data-all]');
   if (all) { H.filter = { all:true }; renderHist(); return; }
   if (e.target.closest('a')) return;
@@ -874,13 +924,14 @@ function openCfg(){
   $('festInfo').textContent = S.centro ? 'Centro actual: ' + S.centro.nombre + ' (' + S.centro.provNombre + ').' : '';
   if (S.centro) loadMunis().then(() => { if (!$('muniSel').hidden) $('muniSel').value = S.centro.slug; });
   else { $('muniSel').hidden = false; $('muni').hidden = true; $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>'; }
+  $('forgetH').value = String(S.forgetH);
   fillAlarmUI();
   $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
   $('lockChk').checked = lockWanted() && BIO_OK;
   $('lockChk').disabled = !BIO_OK;
   $('lockInfo').textContent = BIO_OK
     ? 'La app se bloquea al abrirla y tras 1 minuto en segundo plano. Para desactivarlo hay que verificarse antes.'
-    : 'Este navegador o dispositivo no permite huella/rostro (o la página no usa HTTPS): la app no puede bloquearse.';
+    : bioWhy() + ' La app no puede bloquearse.';
   $('dlg').showModal();
 }
 $('cfgBtn').onclick = openCfg;
@@ -944,12 +995,12 @@ async function tryUnlock(register){
     LOCKED = false; $('lock').hidden = true;
     if (!started) { started = true; afterUnlock(); } else { render(); flush(); }
   } catch (e) {
-    $('lockMsg').textContent = 'No se pudo verificar tu identidad. Inténtalo de nuevo.';
+    $('lockMsg').textContent = 'No se pudo verificar tu identidad' + (window.NB && NB.isNative && NB.bioInfo && NB.bioInfo.authError ? ' (' + NB.bioInfo.authError + ')' : '') + '. Inténtalo de nuevo.';
     $('reregBtn').hidden = false;
   }
   unlocking = false;
 }
-function afterUnlock(){ if (!S.url) openCfg(); else flush(); }
+function afterUnlock(){ refreshForget(); if (!S.url) openCfg(); else flush(); }
 
 $('unlockBtn').onclick = () => tryUnlock(false);
 $('reregBtn').onclick = () => tryUnlock(true);
@@ -970,11 +1021,46 @@ document.addEventListener('visibilitychange', () => {
   } else if (!LOCKED) { render(); flush(); }
 });
 
+// Prueba paso a paso la huella/rostro y muestra el resultado en pantalla (sin necesidad de consola)
+$('bioDiag').onclick = async () => {
+  const out = $('bioDiagOut'), L = [];
+  out.textContent = 'Comprobando…';
+  const C = window.Capacitor, nat = !!(window.NB && NB.isNative);
+  L.push('Plataforma: ' + (C && C.getPlatform ? C.getPlatform() : 'web') + (nat ? ' (nativa)' : ''));
+  L.push('Capacitor cargado: ' + !!C + ' · capa nativa (native.js): ' + !!window.NB);
+  if (nat) {
+    L.push('checkBiometry: ' + JSON.stringify(await NB.rawCheck()));
+    L.push('Ahora debería aparecer el aviso del sistema…');
+    out.textContent = L.join('\n');
+    try { await NB.bioAuth(); L.push('Autenticación: CORRECTA'); }
+    catch (e) { L.push('Autenticación: ERROR → ' + ((NB.bioInfo && NB.bioInfo.authError) || e)); }
+  } else {
+    L.push('Contexto seguro (HTTPS): ' + !!window.isSecureContext + ' · WebAuthn: ' + !!window.PublicKeyCredential);
+    try { L.push('Autenticador de plataforma: ' + (window.PublicKeyCredential ? await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() : false)); } catch (e) { L.push('Error: ' + e); }
+  }
+  out.textContent = L.join('\n');
+};
+
+// Explica por qué no hay biometría, para saber qué corregir
+function bioWhy(){
+  const plat = window.Capacitor && typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'web';
+  const nat = !!(window.NB && NB.isNative);
+  const tag = ' [Plataforma: ' + (nat ? plat + ', nativa' : plat) + ']';
+  if (nat) {
+    const i = NB.bioInfo || {};
+    if (i.error) return 'Falla el plugin de biometría (' + i.error + '). Ejecuta "npm run sync" y vuelve a compilar.' + tag;
+    return 'El móvil no tiene huella, rostro ni bloqueo de pantalla configurados' + (i.result && i.result.reason ? ' (' + i.result.reason + ')' : '') +
+           '. En el emulador: Ajustes > Seguridad > Bloqueo de pantalla y añade una huella.' + tag;
+  }
+  if (plat !== 'web') return 'La capa nativa no se ha cargado (falta capacitor.js en la app). Ejecuta "npm run sync" y vuelve a compilar.' + tag;
+  return 'Este navegador o dispositivo no permite huella/rostro (o la página no usa HTTPS).' + tag;
+}
+
 async function boot(){
   renderAll();
   BIO_OK = await bioAvailable();
   if (lockWanted() && BIO_OK) { showLock(); tryUnlock(false); return; }
-  if (lockWanted() && !BIO_OK) $('err').textContent = 'Aviso: este navegador no admite huella/rostro; la app queda sin bloqueo.';
+  if (lockWanted() && !BIO_OK) $('err').textContent = 'Aviso: ' + bioWhy() + ' La app queda sin bloqueo.';
   started = true; afterUnlock();
 }
 
@@ -1244,6 +1330,145 @@ $('alTest').onclick = () => { if (RINGING) { stopRing(); return; } primeAudio();
 $('alarmStop').onclick = stopRing;
 $('dlg').addEventListener('close', () => { if (TESTING) stopRing(); });
 loadAlarmSound();
+
+/* ---------- Corregir fichajes olvidados ---------- */
+const hhmm = t => String(t || '').slice(0, 5);
+const toMinH = t => { const p = hhmm(t).split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); };
+let FIX = null;
+
+function findSeg(id){
+  if (S.open && S.open.id === id) return Object.assign({}, S.open, { open:true });
+  for (const f of Object.keys(S.segs)) { const s = S.segs[f].find(x => x.id === id); if (s) return Object.assign({ fecha:f }, s); }
+  for (const y of Object.keys(S.cache)) { const s = S.cache[y].fichajes.find(x => x.id === id); if (s) return Object.assign({}, s); }
+  return null;
+}
+function segsOfDay(f){ const d = dayMap(f.slice(0, 4))[f]; return d ? d.segs : []; }
+
+// Aplica el cambio en todas las copias locales del fichaje (abierto, recientes y caché del año)
+function localUpdate(id, p){
+  if (S.open && S.open.id === id) {
+    const o = S.open;
+    if (p.fin) {
+      S.open = null;
+      (S.segs[p.fecha] = S.segs[p.fecha] || []).push({ id:o.id, ini:p.ini, fin:p.fin, min:p.min, ubi:o.ubi, ubiFin:'Manual', motivo:o.motivo, corr:true, motCorr:p.motCorr });
+    } else {
+      o.fecha = p.fecha; o.ini = p.ini; o.t0 = new Date(p.fecha + 'T' + p.ini).getTime(); o.corr = true; o.motCorr = p.motCorr;
+      S.forgetPlan = null;
+    }
+    return;
+  }
+  let found = false;
+  Object.keys(S.segs).forEach(f => {
+    const i = S.segs[f].findIndex(x => x.id === id);
+    if (i >= 0) { const s = S.segs[f].splice(i, 1)[0]; Object.assign(s, { ini:p.ini, fin:p.fin, min:p.min, corr:true, motCorr:p.motCorr }); (S.segs[p.fecha] = S.segs[p.fecha] || []).push(s); found = true; }
+  });
+  Object.keys(S.cache).forEach(y => {
+    const arr = S.cache[y].fichajes, i = arr.findIndex(x => x.id === id);
+    if (i >= 0) {
+      const s = arr.splice(i, 1)[0]; Object.assign(s, { fecha:p.fecha, ini:p.ini, fin:p.fin, min:p.min, corr:true, motCorr:p.motCorr });
+      if (S.cache[p.fecha.slice(0, 4)]) S.cache[p.fecha.slice(0, 4)].fichajes.push(s);
+      found = true;
+    }
+  });
+  if (!found) (S.segs[p.fecha] = S.segs[p.fecha] || []).push({ id, ini:p.ini, fin:p.fin, min:p.min, ubi:'', ubiFin:'Manual', motivo:'', corr:true, motCorr:p.motCorr });
+}
+function localRemove(id){
+  if (S.open && S.open.id === id) S.open = null;
+  Object.keys(S.segs).forEach(f => { S.segs[f] = S.segs[f].filter(x => x.id !== id); });
+  Object.keys(S.cache).forEach(y => { S.cache[y].fichajes = S.cache[y].fichajes.filter(x => x.id !== id); });
+}
+
+function openFix(id){
+  const s = findSeg(id); if (!s) return;
+  FIX = { id, nuevo:false, open:!!s.open };
+  $('fxTitle').textContent = s.open ? 'Corregir fichaje abierto' : 'Corregir fichaje';
+  $('fxFecha').value = s.fecha; $('fxIni').value = hhmm(s.ini); $('fxFin').value = s.open ? '' : hhmm(s.fin);
+  $('fxMot').value = ''; $('fxDel').hidden = false; $('fxErr').textContent = '';
+  $('fxHelp').textContent = s.open ? 'Indica la hora a la que terminaste para cerrar el fichaje.' : (s.corr ? 'Ya se corrigió antes: ' + (s.motCorr || '') : '');
+  $('fxDlg').showModal();
+}
+function openFixNew(f){
+  FIX = { id:uid(), nuevo:true, open:false };
+  $('fxTitle').textContent = 'Añadir tramo olvidado';
+  $('fxFecha').value = f || ymd(new Date()); $('fxIni').value = ''; $('fxFin').value = '';
+  $('fxMot').value = ''; $('fxDel').hidden = true; $('fxErr').textContent = '';
+  $('fxHelp').textContent = 'Para un fichaje que no se hizo. Se guardará como tramo manual, marcado como corregido.';
+  $('fxDlg').showModal();
+}
+
+function afterFix(){
+  persist(); $('fxDlg').close();
+  stopRing(); refreshForget(); renderAll(); if (TAB === 'hist') renderHist();
+}
+
+$('fxCancel').onclick = () => $('fxDlg').close();
+$('fxSave').onclick = () => {
+  const err = m => { $('fxErr').textContent = m; };
+  const fecha = $('fxFecha').value, ini = $('fxIni').value, fin = $('fxFin').value, mot = $('fxMot').value.trim();
+  const now = new Date(), hoy = ymd(now);
+  if (!fecha || !ini) return err('Indica la fecha y la hora de inicio.');
+  if (!fin && !FIX.open) return err('Indica la hora de fin.');
+  if (!fin && fecha !== hoy) return err('Un fichaje de un día anterior necesita hora de fin.');
+  if (fin && fin <= ini) return err('La hora de fin debe ser posterior a la de inicio.');
+  if (fecha > hoy) return err('No se pueden registrar fichajes en fechas futuras.');
+  if (fecha === hoy && (ini > hm(now) || (fin && fin > hm(now)))) return err('La hora no puede ser futura.');
+  if (!mot) return err('Escribe el motivo de la corrección: queda registrado.');
+  const clash = segsOfDay(fecha).find(o => o.id !== FIX.id && !o.open && o.fin && ini < hhmm(o.fin) && (fin || '23:59') > hhmm(o.ini));
+  if (clash) return err('Se solapa con otro tramo del mismo día (' + hhmm(clash.ini) + '–' + hhmm(clash.fin) + ').');
+
+  const min = fin ? Math.round((toMinH(fin) - toMinH(ini)) * 100) / 100 : 0;
+  const p = { fecha, ini:ini + ':00', fin:fin ? fin + ':00' : '', min, motCorr:mot };
+  if (FIX.nuevo) {
+    const seg = { id:FIX.id, ini:p.ini, fin:p.fin, min, ubi:'Manual', ubiFin:'Manual', motivo:'', corr:true, motCorr:mot };
+    (S.segs[fecha] = S.segs[fecha] || []).push(seg);
+    if (S.cache[fecha.slice(0, 4)]) S.cache[fecha.slice(0, 4)].fichajes.push(Object.assign({ fecha }, seg));
+    op({ a:'anadir', id:FIX.id, fecha, inicio:p.ini, fin:p.fin, minutos:min, motivoCorreccion:mot });
+  } else {
+    localUpdate(FIX.id, p);
+    op({ a:'editar', id:FIX.id, fecha, inicio:p.ini, fin:p.fin, minutos:min, motivoCorreccion:mot });
+  }
+  afterFix();
+};
+$('fxDel').onclick = () => {
+  const mot = $('fxMot').value.trim();
+  if (!mot) { $('fxErr').textContent = 'Escribe el motivo: queda registrado.'; return; }
+  if (!confirm('¿Anular este fichaje? Quedará registrado en la hoja, pero no contará en las horas.')) return;
+  localRemove(FIX.id);
+  op({ a:'anular', id:FIX.id, motivoCorreccion:mot });
+  afterFix();
+};
+
+$('list').addEventListener('click', e => { const b = e.target.closest('[data-fx]'); if (b) openFix(b.dataset.fx); });
+$('addToday').onclick = () => openFixNew(ymd(new Date()));
+
+/* ---------- Aviso de fichaje abierto de un día anterior o demasiado largo ---------- */
+function renderForget(now){
+  const card = $('forgetCard');
+  if (!S.open || S.forgetSeen === S.open.id) { card.hidden = true; return; }
+  const hoy = ymd(now), h = (now.getTime() - S.open.t0) / 3600000;
+  const prev = S.open.fecha !== hoy, largo = S.forgetH > 0 && h >= S.forgetH;
+  if (!prev && !largo) { card.hidden = true; return; }
+  card.hidden = false;
+  $('forgetMsg').textContent = prev
+    ? 'Tienes un fichaje abierto desde el ' + fechaCorta(S.open.fecha) + ' a las ' + S.open.ini.slice(0, 5) + '. ¿Olvidaste finalizarlo?'
+    : 'Llevas ' + dur(h * 60) + ' con el fichaje abierto desde las ' + S.open.ini.slice(0, 5) + '. ¿Olvidaste finalizarlo?';
+}
+$('forgetFix').onclick = () => { if (S.open) openFix(S.open.id); };
+$('forgetKeep').onclick = () => { if (S.open) { S.forgetSeen = S.open.id; persist(); renderHoy(); } };
+
+// App nativa: notificación del sistema cuando el fichaje lleva abierto más del límite (suena con la app cerrada)
+function refreshForget(){
+  if (!(window.NB && NB.isNative)) return;
+  if (!S.open || !(S.forgetH > 0)) { NB.cancelForget(); if (S.forgetPlan) { S.forgetPlan = null; persist(); } return; }
+  const now = Date.now(), plan = S.forgetPlan;
+  const body = 'Llevas más de ' + S.forgetH + ' horas con el fichaje abierto desde las ' + S.open.ini.slice(0, 5) + '. ¿Olvidaste finalizar?';
+  if (plan && plan.id === S.open.id && plan.h === S.forgetH) { if (plan.at > now) NB.scheduleForget(plan.at, body); return; } // si ya pasó, el sistema ya avisó
+  const at = Math.max(S.open.t0 + S.forgetH * 3600000, now + 2000);
+  S.forgetPlan = { id:S.open.id, h:S.forgetH, at };
+  persist();
+  NB.scheduleForget(at, body);
+}
+$('forgetH').onchange = () => { S.forgetH = parseInt($('forgetH').value, 10) || 0; S.forgetPlan = null; persist(); refreshForget(); renderHoy(); };
 
 /* ---------- Configuración rápida ---------- */
 // Opcional: escribe aquí la URL /exec (y el token si lo usas) para que la app venga ya configurada.
