@@ -347,6 +347,8 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   <input type="text" id="tok" autocomplete="off">
   <button class="sec-btn" id="shareCfg" type="button" hidden>Compartir enlace de configuración</button>
   <div class="m" id="shareInfo" style="margin-top:6px" hidden>Envíatelo a ti mismo o a otro móvil: al abrir el enlace la app queda configurada sin escribir nada.</div>
+  <button class="icon-btn" id="connDiag" type="button" style="margin-top:12px">Probar conexión con la hoja</button>
+  <pre class="m" id="connOut" style="white-space:pre-wrap;word-break:break-word;margin:6px 0 0"></pre>
 
   <div style="display:flex;gap:8px;margin-top:16px">
     <button class="sec-btn" style="margin:0" id="cancel">Cancelar</button>
@@ -469,7 +471,12 @@ function op(o){ S.queue.push(o); persist(); flush(); }
 // Si este navegador/app no sabe que hay un fichaje abierto (otro navegador, datos borrados, otro dispositivo),
 // lo recupera de la hoja: así el estado no depende de lo que haya guardado un solo navegador.
 function adoptOpen(fichajes, y){
-  if (S.open || S.queue.length || String(y) !== String(new Date().getFullYear())) return false;
+  if (S.queue.length || String(y) !== String(new Date().getFullYear())) return false;
+  if (S.open) { // otro dispositivo pudo cerrarlo: la hoja manda
+    const g = (fichajes || []).find(x => x.id === S.open.id);
+    if (g && g.fin) { S.open = null; S.forgetPlan = null; return true; }
+    return false;
+  }
   const abiertos = (fichajes || []).filter(x => (x.fin === '' || x.fin == null) && x.fecha && x.ini)
     .sort((a, b) => (b.fecha + b.ini) < (a.fecha + a.ini) ? -1 : 1);
   const x = abiertos[0];
@@ -512,9 +519,11 @@ async function flush(){
       S.queue.shift(); persist();
     }
     await fetchData(new Date().getFullYear());
+    S.lastErr = ''; S.lastSync = Date.now(); persist();
     $('err').textContent = '';
   } catch (e) {
-    $('err').textContent = 'No se pudo sincronizar (se reintentará): ' + e.message;
+    S.lastErr = e.message || String(e); persist();
+    $('err').textContent = 'No se pudo leer la hoja (se reintentará): ' + S.lastErr;
   }
   flushing = false;
   renderAll();
@@ -651,7 +660,8 @@ function renderHoy(){
   const sy = $('sync');
   if (!S.url) { sy.textContent = 'sin configurar'; sy.className = 'pill pend'; }
   else if (S.queue.length) { sy.textContent = S.queue.length + ' pendiente' + (S.queue.length > 1 ? 's' : ''); sy.className = 'pill pend'; }
-  else { sy.textContent = 'sincronizado'; sy.className = 'pill ok'; }
+  else if (S.lastErr) { sy.textContent = 'sin conexión con la hoja'; sy.className = 'pill pend'; sy.title = S.lastErr; }
+  else { sy.textContent = S.lastSync ? 'sincronizado ' + hm(new Date(S.lastSync)) : 'sincronizado'; sy.className = 'pill ok'; sy.title = ''; }
   renderForget(now);
   checkAlarm();
 }
@@ -1049,6 +1059,34 @@ document.addEventListener('visibilitychange', () => {
     showLock('Sesión bloqueada.'); tryUnlock(false);
   } else if (!LOCKED) { render(); flush(); }
 });
+
+// Compara qué hoja ve cada dispositivo: si el nombre/identificador de la hoja difiere, usan scripts distintos
+$('connDiag').onclick = async () => {
+  const out = $('connOut'), L = [];
+  const hoy = ymd(new Date());
+  out.textContent = 'Comprobando…';
+  L.push('Dispositivo: ' + (window.NB && NB.isNative ? 'app nativa (' + NB.platform + ')' : 'navegador'));
+  L.push('Dirección del script: …' + String(S.url || '(sin configurar)').slice(-16) + (S.token ? ' · con token' : ' · sin token'));
+  L.push('Pendientes de enviar: ' + S.queue.length + (S.lastSync ? ' · última lectura correcta: ' + new Date(S.lastSync).toLocaleString('es-ES') : ''));
+  if (S.url) {
+    try {
+      const r = await fetch(S.url + '?fecha=' + hoy + '&year=' + new Date().getFullYear() + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+      const txt = await r.text();
+      let j = null; try { j = JSON.parse(txt); } catch (e) {}
+      if (!j) L.push('La respuesta no es JSON (¿el acceso del script no es "Cualquier usuario"?): ' + txt.slice(0, 100).replace(/\s+/g, ' '));
+      else if (!j.ok) L.push('Error del servidor: ' + j.error);
+      else {
+        const d = j.diag || {}, f = j.fichajes || [];
+        L.push('Hoja: "' + (d.hoja || '?') + '" (id …' + (d.id || '?') + ') · script ' + (d.version || 'versión antigua, sin diagnóstico'));
+        L.push('Fichajes en la hoja: ' + (d.filas != null ? d.filas : '?') + ' · de este año: ' + f.length + ' · de hoy: ' + f.filter(x => x.fecha === hoy).length + (d.ultimo ? ' · último: ' + d.ultimo : ''));
+      }
+    } catch (e) {
+      L.push('No se pudo conectar: ' + e.message);
+      L.push('→ En Apps Script: Implementar > Administrar implementaciones, y comprueba que "Quién tiene acceso" es "Cualquier usuario".');
+    }
+  }
+  out.textContent = L.join('\n');
+};
 
 // Prueba paso a paso la huella/rostro y muestra el resultado en pantalla (sin necesidad de consola)
 $('bioDiag').onclick = async () => {
@@ -1578,6 +1616,7 @@ function render(){ renderHoy(); }
 $('toggle').onclick = toggle;
 $('compBtn').onclick = compensar;
 window.addEventListener('online', flush);
+setInterval(() => { if (!document.hidden && !LOCKED) flush(); }, 120000);
 setInterval(render, 1000);
 
 (function icon(){
