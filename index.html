@@ -320,10 +320,12 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   </div>
   <input type="file" id="alFile" accept="audio/mpeg,.mp3,audio/*" hidden>
   <div class="m" id="alName" style="margin-top:6px"></div>
-  <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:12px 0 0">
+  <select id="alSound" hidden style="margin-top:6px"></select>
+  <button class="sec-btn" id="alExact" type="button" hidden>Permitir alarmas exactas (ajuste del sistema)</button>
+  <label id="alWakeRow" style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:12px 0 0">
     <input type="checkbox" id="alWake" style="width:22px;height:22px;flex:none"> Mantener la pantalla encendida mientras trabajo
   </label>
-  <div class="m" style="margin-top:6px">El aviso se calcula sobre la hora de salida propuesta (con tu bolsa a favor, si la hay). Suena solo con la app abierta: si el móvil se bloquea o la app pasa a segundo plano, el navegador puede impedirlo. Mantener la pantalla encendida lo evita, pero gasta más batería.</div>
+  <div class="m" id="alNote" style="margin-top:6px">El aviso se calcula sobre la hora de salida propuesta (con tu bolsa a favor, si la hay). Suena solo con la app abierta: si el móvil se bloquea o la app pasa a segundo plano, el navegador puede impedirlo. Mantener la pantalla encendida lo evita, pero gasta más batería.</div>
 
   <hr>
   <h2>Seguridad</h2>
@@ -352,6 +354,12 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   </div>
 </dialog>
 
+<script>
+// En la app nativa (Capacitor) se cargan además capacitor.js, sounds.js y native.js; en un navegador normal no hace falta.
+if (location.protocol === 'capacitor:' || (location.hostname === 'localhost' && !location.port)) {
+  document.write('<script src="capacitor.js"><\/script><script src="sounds.js"><\/script><script src="native.js"><\/script>');
+}
+</script>
 <script src="festivos-andalucia.js"></script>
 <script>
 /* ---------- Utilidades ---------- */
@@ -443,6 +451,7 @@ function isoWeek(d){
 
 /* ---------- Ubicación ---------- */
 function getLoc(){
+  if (window.NB && NB.isNative) return NB.getLoc();
   return new Promise(res => {
     if (!navigator.geolocation) return res('Sin ubicación');
     navigator.geolocation.getCurrentPosition(
@@ -515,9 +524,10 @@ async function flush(){
 async function toggle(){
   const b = $('toggle'); b.disabled = true;
   primeAudio(); // los navegadores solo permiten sonar después de un toque del usuario
-  const canVib = typeof navigator.vibrate === 'function';
+  const native = !!(window.NB && NB.isNative);
+  const canVib = !native && typeof navigator.vibrate === 'function';
   const wasOpen = !!S.open;
-  if (!canVib) { try { $('hapt').click(); } catch (e) {} } // iOS: toque háptico al pulsar (mejor esfuerzo)
+  if (!canVib && !native) { try { $('hapt').click(); } catch (e) {} } // iOS: toque háptico al pulsar (mejor esfuerzo)
   const prev = b.textContent; b.textContent = 'Obteniendo ubicación…';
   const ubi = await getLoc();
   const now = new Date();
@@ -537,6 +547,7 @@ async function toggle(){
   }
   b.disabled = false; b.textContent = prev;
   if (canVib) { try { navigator.vibrate(wasOpen ? [60, 60, 60] : 80); } catch (e) {} } // 1 pulso al iniciar, 2 al finalizar
+  if (native) NB.haptic(wasOpen ? 2 : 1);
   if (wasOpen) stopRing();
   syncWake();
   refreshForget();
@@ -973,10 +984,12 @@ const rnd = n => crypto.getRandomValues(new Uint8Array(n));
 const lockWanted = () => S.lockOn !== false;
 
 async function bioAvailable(){
+  if (window.NB && NB.isNative) return NB.bioAvailable();
   try { return !!(window.isSecureContext && window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
   catch (e) { return false; }
 }
 async function bioRegister(){
+  if (window.NB && NB.isNative) return NB.bioAuth();
   const c = await navigator.credentials.create({ publicKey:{
     challenge: rnd(32),
     rp: { name:'BayaHoras' },
@@ -988,6 +1001,7 @@ async function bioRegister(){
   S.cred = b64(c.rawId); persist();
 }
 async function bioAuth(){
+  if (window.NB && NB.isNative) return NB.bioAuth();
   if (!S.cred) return bioRegister();
   await navigator.credentials.get({ publicKey:{
     challenge: rnd(32),
@@ -1212,7 +1226,7 @@ $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>';
 $('loadFest').onclick = loadFestivos;
 
 /* ---------- Alarma de fin de jornada ---------- */
-S.alarm = Object.assign({ min:0, nombre:'', wake:false }, S.alarm || {});
+S.alarm = Object.assign({ min:0, nombre:'', wake:false, sonido:'' }, S.alarm || {});
 
 // El archivo .mp3 se guarda en IndexedDB (localStorage no admite archivos grandes)
 const idb = {
@@ -1227,6 +1241,11 @@ alarmAudio.loop = true; alarmAudio.preload = 'auto';
 let ALARM_URL = null, primedSrc = undefined, actx = null, ringTimer = null, ringStopT = null, RINGING = false, TESTING = false, wl = null, wakeWant = null;
 
 async function loadAlarmSound(){
+  if (window.NB && NB.isNative) {
+    ALARM_URL = S.alarm.sonido ? 'sounds/' + S.alarm.sonido : null;
+    if (ALARM_URL) alarmAudio.src = ALARM_URL; else alarmAudio.removeAttribute('src');
+    primedSrc = undefined; return;
+  }
   try {
     const b = await idb.get('alarma');
     if (ALARM_URL) { URL.revokeObjectURL(ALARM_URL); ALARM_URL = null; }
@@ -1267,10 +1286,11 @@ function beepPattern(){
   } catch (e) {}
 }
 
-function startRing(msg, test){
+function startRing(msg, test, silent){
   stopRing();
   RINGING = true; TESTING = !!test;
   $('alarmMsg').textContent = msg; $('alarmBanner').hidden = false; $('alTest').textContent = 'Parar';
+  if (silent) { ringStopT = setTimeout(stopRing, 60000); return; } // el sistema ya reproduce el sonido
   try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
   if (ALARM_URL) {
     alarmAudio.muted = false; alarmAudio.currentTime = 0;
@@ -1301,15 +1321,30 @@ function exitInfo(now){
 
 const minTxt = m => m < 60 ? Math.max(1, Math.ceil(m)) + ' min' : dur(m);
 function checkAlarm(){
-  const want = !!(S.alarm.min && S.alarm.wake && S.open);
+  const native = !!(window.NB && NB.isNative);
+  const want = !!(!native && S.alarm.min && S.alarm.wake && S.open);
   if (want !== wakeWant) { wakeWant = want; syncWake(); }
-  if (!S.alarm.min || !S.open) return;
   const now = new Date(), f = ymd(now);
+  if (native && S.alarmDay !== f) {
+    // App nativa: se programa (o cancela) una notificación exacta en el sistema del móvil
+    let fireAt = 0, body = '';
+    if (S.alarm.min && S.open) {
+      const y = exitInfo(now);
+      if (y.target > 0) {
+        fireAt = now.getTime() + Math.max(1500, (y.remProp - S.alarm.min) * 60000);
+        body = y.remProp <= 0 ? 'Ya puedes salir: has completado tu jornada.'
+          : 'Quedan ' + minTxt(Math.min(S.alarm.min, y.remProp)) + ' para tu hora de salida (' + hm(y.prop) + ').';
+      }
+    }
+    NB.syncAlarm(fireAt, body, S.alarm.sonido || '');
+  }
+  if (!S.alarm.min || !S.open) return;
   if (S.alarmDay === f) return; // una sola vez al día
   const x = exitInfo(now);
   if (x.target <= 0) return;
   if (x.remProp <= S.alarm.min) {
     S.alarmDay = f; persist();
+    if (native && NB.alarmScheduled()) return; // ya lo avisa el sistema con la notificación programada
     startRing(x.remProp <= 0 ? 'Ya puedes salir: has completado tu jornada.' : 'Quedan ' + minTxt(x.remProp) + ' para tu hora de salida (' + hm(x.prop) + ').');
   }
 }
@@ -1326,11 +1361,26 @@ async function syncWake(){
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncWake(); });
 
 function fillAlarmUI(){
+  const native = !!(window.NB && NB.isNative);
   $('alMin').value = String(S.alarm.min || 0);
   $('alWake').checked = !!S.alarm.wake;
-  $('alName').textContent = S.alarm.nombre ? 'Sonido: ' + S.alarm.nombre : 'Sin sonido elegido: se usará un pitido.';
+  $('alWakeRow').hidden = native;
+  $('alPick').hidden = $('alDel').hidden = native;
+  $('alSound').hidden = !native;
+  $('alExact').hidden = true;
+  if (native) {
+    const list = NB.sounds || [];
+    $('alSound').innerHTML = list.map(s => '<option value="' + esc(s.file) + '">' + esc(s.name) + '</option>').join('');
+    if (!S.alarm.sonido && list[0]) { S.alarm.sonido = list[0].file; persist(); loadAlarmSound(); }
+    $('alSound').value = S.alarm.sonido || '';
+    $('alName').textContent = list.length ? 'Este sonido suena aunque la app esté cerrada o el móvil bloqueado.' : 'No hay sonidos incluidos en esta app: añade archivos a la carpeta sounds (ver README).';
+    $('alNote').textContent = 'El aviso se programa en el sistema del móvil y suena aunque la app esté cerrada o el móvil bloqueado. En iPhone respeta el interruptor de silencio. Se calcula sobre la hora de salida propuesta (con tu bolsa a favor, si la hay).';
+    NB.exactStatus().then(st => { if (st === 'denied') $('alExact').hidden = false; });
+  } else {
+    $('alName').textContent = S.alarm.nombre ? 'Sonido: ' + S.alarm.nombre : 'Sin sonido elegido: se usará un pitido.';
+  }
 }
-$('alMin').onchange = () => { S.alarm.min = parseInt($('alMin').value, 10) || 0; S.alarmDay = ''; persist(); wakeWant = null; renderHoy(); };
+$('alMin').onchange = () => { S.alarm.min = parseInt($('alMin').value, 10) || 0; S.alarmDay = ''; persist(); wakeWant = null; if (window.NB && NB.isNative && S.alarm.min) NB.askPermissions(); renderHoy(); };
 $('alWake').onchange = () => { S.alarm.wake = $('alWake').checked; persist(); wakeWant = null; };
 $('alPick').onclick = () => $('alFile').click();
 $('alFile').onchange = async e => {
@@ -1343,6 +1393,9 @@ $('alFile').onchange = async e => {
 $('alDel').onclick = async () => { try { await idb.del('alarma'); } catch (e) {} S.alarm.nombre = ''; persist(); await loadAlarmSound(); fillAlarmUI(); };
 $('alTest').onclick = () => { if (RINGING) { stopRing(); return; } primeAudio(); startRing('Prueba de alarma', true); };
 $('alarmStop').onclick = stopRing;
+window.onNativeAlarm = msg => startRing(msg, false, true);
+$('alSound').onchange = () => { S.alarm.sonido = $('alSound').value; persist(); loadAlarmSound(); };
+$('alExact').onclick = () => { if (window.NB && NB.isNative) NB.openExactSettings(); };
 $('dlg').addEventListener('close', () => { if (TESTING) stopRing(); });
 loadAlarmSound();
 
