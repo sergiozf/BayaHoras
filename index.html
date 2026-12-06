@@ -202,6 +202,26 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
       <div id="monthList"></div>
     </section>
   </div>
+  <!-- INFORME -->
+  <div id="v-inf" hidden>
+    <section class="card">
+      <div class="yearbar"><button class="icon-btn" id="iPrev" aria-label="Mes anterior">‹</button><b id="iLbl" style="text-transform:capitalize"></b><button class="icon-btn" id="iNext" aria-label="Mes siguiente">›</button></div>
+      <label for="iNombre">Nombre del trabajador (aparece en el informe)</label>
+      <input type="text" id="iNombre" autocomplete="name" placeholder="Nombre y apellidos">
+      <label for="iEmpresa" style="margin-top:12px">Empresa (opcional)</label>
+      <input type="text" id="iEmpresa" autocomplete="organization" placeholder="Nombre de la empresa">
+      <label style="display:flex;align-items:center;gap:10px;color:var(--txt);font-size:15px;margin:12px 0 0">
+        <input type="checkbox" id="iUbic" style="width:22px;height:22px;flex:none"> Incluir ubicaciones de los fichajes (solo en el Excel)
+      </label>
+      <button class="main-btn" id="iPdf" type="button" style="font-size:18px;padding:16px">Descargar PDF</button>
+      <button class="sec-btn" id="iXls" type="button">Descargar Excel</button>
+      <div class="m" id="iMsg" style="margin-top:8px"></div>
+    </section>
+    <section class="card">
+      <h2>Vista previa del mes</h2>
+      <div id="iSum" style="font-size:14px"></div>
+    </section>
+  </div>
 </main>
 
 <nav class="tabs">
@@ -211,6 +231,8 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Historial</button>
   <button data-tab="vac">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Vacaciones</button>
+  <button data-tab="inf">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>Informe</button>
 </nav>
 
 <div id="alarmBanner" hidden role="alert"><span id="alarmMsg"></span><button id="alarmStop" type="button">Silenciar</button></div>
@@ -381,7 +403,7 @@ const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (
 
 /* ---------- Estado ---------- */
 const KEY = 'fichaje.v1';
-let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'', forgetH:12, forgetPlan:null, forgetSeen:'' };
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'', forgetH:12, forgetPlan:null, forgetSeen:'', perfil:{ nombre:'', empresa:'', ubic:false } };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 (function prune(){
   const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
@@ -937,11 +959,12 @@ $('adjDel').onclick = () => {
 let TAB = 'hoy';
 function showTab(t){
   TAB = t;
-  $('v-hoy').hidden = t !== 'hoy'; $('v-hist').hidden = t !== 'hist'; $('v-vac').hidden = t !== 'vac';
+  $('v-hoy').hidden = t !== 'hoy'; $('v-hist').hidden = t !== 'hist'; $('v-vac').hidden = t !== 'vac'; $('v-inf').hidden = t !== 'inf';
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   window.scrollTo(0, 0);
   if (t === 'hist') { renderHist(); loadYear(H.y); }
   if (t === 'vac') { renderVac(); loadYear(V.y); }
+  if (t === 'inf') openInforme();
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
@@ -1575,6 +1598,456 @@ function refreshForget(){
   NB.scheduleForget(at, body);
 }
 $('forgetH').onchange = () => { S.forgetH = parseInt($('forgetH').value, 10) || 0; S.forgetPlan = null; persist(); refreshForget(); renderHoy(); };
+
+/* ---------- Informe mensual (PDF y Excel) ---------- */
+const DIAS_ES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const horasTxt = m => { const neg = m < -0.5; m = Math.abs(Math.round(m)); return (neg ? '-' : '') + Math.floor(m / 60) + ':' + pad(m % 60); };
+const difTxt = m => (m > 0.5 ? '+' : '') + horasTxt(m);
+const motivoTxt = t => { const x = String(t || '').trim(); return x ? x.charAt(0).toUpperCase() + x.slice(1) : 'Jornada ordinaria'; };
+
+// Reúne todo lo que lleva el informe de un mes (m = 0..11). bolsa = {ini, fin} del script, o null si no hay conexión
+function buildReport(y, m, bolsa){
+  const ym = y + '-' + pad(m + 1), n = new Date(y, m + 1, 0).getDate(), hoy = ymd(new Date());
+  const map = dayMap(String(y)), dias = [], tramos = [], motivos = {};
+  let trab = 0, comp = 0, esp = 0, espHoy = 0, vacDias = 0, vacMin = 0, festDias = 0, redDias = 0, corr = 0;
+  for (let d = 1; d <= n; d++) {
+    const f = ym + '-' + pad(d), dw = parseD(f).getDay(), lab = dw > 0 && dw < 6;
+    const dm = map[f];
+    const segs = dm ? dm.segs.filter(s => !s.open && s.fin).slice().sort((a, b) => a.ini < b.ini ? -1 : 1) : [];
+    const w = segs.reduce((a, s) => a + (s.min || 0), 0), c = compFor(f);
+    let tipo = 'Laborable', e = 0, cls = '';
+    if (!lab) { tipo = 'Fin de semana'; cls = 'we'; }
+    else if (VAC.has(f)) { tipo = 'Vacaciones'; vacDias++; vacMin += baseTarget(f); cls = 'vac'; }
+    else if (S.fest[f]) { tipo = 'Festivo: ' + S.fest[f].nombre; festDias++; cls = 'fest'; }
+    else { e = targetFor(f); if (S.aj[f]) { tipo = 'Jornada reducida'; redDias++; } }
+    const obs = [], mots = [];
+    if (S.aj[f] && lab && !VAC.has(f) && !S.fest[f]) obs.push('Reducida a ' + horasTxt(S.aj[f].min) + ' h (' + (S.aj[f].compensa ? 'con cargo a bolsa' : 'ausencia justificada') + ')' + (S.aj[f].motivo ? ': ' + S.aj[f].motivo : ''));
+    segs.forEach(s => {
+      const k = motivoTxt(s.motivo), key = k.toLowerCase();
+      (motivos[key] = motivos[key] || { t:k, min:0 }).min += s.min || 0;
+      if (mots.indexOf(k) < 0) mots.push(k);
+      if (s.corr) corr++;
+      tramos.push({ f, ini:hhmm(s.ini), fin:hhmm(s.fin), min:s.min || 0, motivo:k, corr:!!s.corr, motCorr:s.motCorr || '', ubi:s.ubi || '', ubiFin:s.ubiFin || '' });
+    });
+    if (segs.some(s => s.corr)) obs.push('Contiene tramos corregidos');
+    if (c > 0) obs.push('Compensado con bolsa: ' + horasTxt(c) + ' h');
+    trab += w; comp += c; esp += e; if (f <= hoy) espHoy += e;
+    dias.push({ f, dia:DIAS_ES[dw], tipo, cls, tramos:segs.map(s => hhmm(s.ini) + '-' + hhmm(s.fin)).join(', '),
+      trab:w, comp:c, esp:e, dif: f <= hoy ? (w + c - e) : null, motivo:mots.join('; '), obs:obs.join('. ') });
+  }
+  const nombreMes = MESES[m].charAt(0).toUpperCase() + MESES[m].slice(1);
+  const P = S.perfil || {};
+  return { y, m, periodo:nombreMes + ' ' + y, nombre:P.nombre || '', empresa:P.empresa || '', hoy,
+    generado:new Date().toLocaleString('es-ES'), dias, tramos,
+    motivos:Object.keys(motivos).map(k => motivos[k]).sort((a, b) => b.min - a.min),
+    r:{ trab, comp, esp, espHoy, dif:trab + comp - espHoy, parcial:espHoy < esp - 0.5, vacDias, vacMin, festDias, redDias, corr,
+        bolsaIni: bolsa ? bolsa.ini : null, bolsaFin: bolsa ? bolsa.fin : null } };
+}
+
+/* ----- Zip sin compresión (lo único que necesita un .xlsx) ----- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const concatBytes = arrs => { let n = 0; arrs.forEach(a => { n += a.length; }); const o = new Uint8Array(n); let p = 0; arrs.forEach(a => { o.set(a, p); p += a.length; }); return o; };
+function zipStore(files){
+  const enc = new TextEncoder(), parts = [], cen = [];
+  const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+  let off = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const lh = [0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(name.length), ...u16(0)];
+    parts.push(new Uint8Array(lh), name, f.data);
+    cen.push({ name, crc, sz, off });
+    off += lh.length + name.length + sz;
+  });
+  let cdSize = 0;
+  cen.forEach(e => {
+    const h = [0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(e.crc), ...u32(e.sz), ...u32(e.sz),
+      ...u16(e.name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(e.off)];
+    parts.push(new Uint8Array(h), e.name); cdSize += h.length + e.name.length;
+  });
+  parts.push(new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(cen.length), ...u16(cen.length), ...u32(cdSize), ...u32(off), ...u16(0)]));
+  return concatBytes(parts);
+}
+
+/* ----- Excel (.xlsx) ----- */
+const xe = s => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const colL = i => { let s = ''; i++; while (i > 0) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
+// [fuente, relleno, borde, formato numérico, alineación, ajustar texto]
+const XF = [
+  [0,0,0,0], [2,0,0,0], [3,2,1,0,'center',1], [1,0,0,0], [0,0,1,164,'right'], [0,0,1,14,'center'], [0,0,1,0,'left',1],
+  [1,0,2,0], [1,0,2,164,'right'], [0,0,1,1,'right'], [4,0,0,0,'left',1], [1,0,1,164,'right'], [1,0,1,0,'left',1],
+  [0,3,1,14,'center'], [0,3,1,0,'left',1], [0,3,1,164,'right'],
+  [0,4,1,14,'center'], [0,4,1,0,'left',1], [0,4,1,164,'right'],
+  [0,5,1,14,'center'], [0,5,1,0,'left',1], [0,5,1,164,'right']
+];
+const ST = { def:0, title:1, head:2, bold:3, hrs:4, date:5, txt:6, totL:7, totH:8, int:9, note:10, hrsB:11, txtB:12, row:{ '':[5, 6, 4], we:[13, 14, 15], vac:[16, 17, 18], fest:[19, 20, 21] } };
+
+function stylesXml(){
+  const font = (b, sz, col, it) => '<font>' + (b ? '<b/>' : '') + (it ? '<i/>' : '') + '<sz val="' + sz + '"/><color rgb="' + col + '"/><name val="Arial"/><family val="2"/></font>';
+  const fill = c => '<fill><patternFill patternType="solid"><fgColor rgb="' + c + '"/><bgColor indexed="64"/></patternFill></fill>';
+  const side = (n, c) => '<' + n + ' style="thin"><color rgb="' + c + '"/></' + n + '>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="[h]:mm"/></numFmts>' +
+    '<fonts count="5">' + font(0, 10, 'FF000000') + font(1, 10, 'FF000000') + font(1, 14, 'FF000000') + font(1, 10, 'FFFFFFFF') + font(0, 9, 'FF666666', 1) + '</fonts>' +
+    '<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + fill('FF0F766E') + fill('FFF3F4F6') + fill('FFDBEAFE') + fill('FFFEF3C7') + '</fills>' +
+    '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border>' + side('left', 'FFD1D5DB') + side('right', 'FFD1D5DB') + side('top', 'FFD1D5DB') + side('bottom', 'FFD1D5DB') + '<diagonal/></border>' +
+    '<border><left/><right/>' + side('top', 'FF000000') + '<bottom/><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="' + XF.length + '">' + XF.map(x => '<xf numFmtId="' + x[3] + '" fontId="' + x[0] + '" fillId="' + x[1] + '" borderId="' + x[2] + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+      '<alignment' + (x[4] ? ' horizontal="' + x[4] + '"' : '') + ' vertical="top"' + (x[5] ? ' wrapText="1"' : '') + '/></xf>').join('') + '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
+
+// Celda: texto, número o { v, s, f } (f = fórmula; v = valor calculado que se guarda junto a ella)
+function sheetXml(rows, o){
+  o = o || {};
+  const cell = (c, r, i) => {
+    if (c == null || c === '') return '';
+    const ref = colL(i) + r;
+    const x = typeof c === 'object' ? c : { v:c };
+    const s = x.s != null ? x.s : 0;
+    if (x.f) return '<c r="' + ref + '" s="' + s + '"><f>' + xe(x.f) + '</f><v>' + (typeof x.v === 'number' ? x.v : 0) + '</v></c>';
+    if (typeof x.v === 'number') return '<c r="' + ref + '" s="' + s + '"><v>' + x.v + '</v></c>';
+    return '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + xe(x.v) + '</t></is></c>';
+  };
+  const data = rows.map((row, ri) => '<row r="' + (ri + 1) + '"' + (o.heights && o.heights[ri] ? ' ht="' + o.heights[ri] + '" customHeight="1"' : '') + '>' + row.map((c, i) => cell(c, ri + 1, i)).join('') + '</row>').join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    '<sheetViews><sheetView workbookViewId="0"' + (o.first ? ' tabSelected="1"' : '') + '>' + (o.freeze ? '<pane ySplit="' + o.freeze + '" topLeftCell="A' + (o.freeze + 1) + '" activePane="bottomLeft" state="frozen"/>' : '') + '</sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="15"/>' +
+    '<cols>' + (o.widths || []).map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' +
+    '<sheetData>' + data + '</sheetData>' +
+    '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
+    '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+}
+
+const fechaSerial = f => Math.round((Date.UTC(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000);
+const hrsV = m => Math.round(m / 1440 * 1e9) / 1e9;   // minutos -> fracción de día (formato [h]:mm)
+
+function makeXlsx(rep, conUbic){
+  const r = rep.r, n = rep.dias.length, tot = n + 2, DD = "'Detalle diario'!";
+  // ---- Detalle diario ----
+  const det = [[ 'Fecha', 'Día', 'Tipo de día', 'Tramos', 'Horas trabajadas', 'Compensado con bolsa', 'Horas esperadas', 'Diferencia', 'Motivo del trabajo', 'Observaciones' ].map(t => ({ v:t, s:ST.head }))];
+  rep.dias.forEach((d, i) => {
+    const k = ST.row[d.cls || ''], rr = i + 2;
+    det.push([{ v:fechaSerial(d.f), s:k[0] }, { v:d.dia, s:k[1] }, { v:d.tipo, s:k[1] }, { v:d.tramos, s:k[1] },
+      { v:hrsV(d.trab), s:k[2] }, { v:hrsV(d.comp), s:k[2] }, { v:hrsV(d.esp), s:k[2] },
+      d.dif == null ? { v:'', s:k[2] } : { f:'E' + rr + '+F' + rr + '-G' + rr, v:hrsV(d.dif), s:k[2] },
+      { v:d.motivo, s:k[1] }, { v:d.obs, s:k[1] }]);
+  });
+  const sum = (col, v) => ({ f:'SUM(' + col + '2:' + col + (n + 1) + ')', v:hrsV(v), s:ST.totH });
+  const difSum = rep.dias.reduce((a, d) => a + (d.dif || 0), 0);
+  det.push([{ v:'Total', s:ST.totL }, { v:'', s:ST.totL }, { v:'', s:ST.totL }, { v:'', s:ST.totL }, sum('E', r.trab), sum('F', r.comp), sum('G', r.esp), sum('H', difSum), { v:'', s:ST.totL }, { v:'', s:ST.totL }]);
+
+  // ---- Resumen ----
+  const cnt = v => ({ v, s:ST.int }), L = t => ({ v:t, s:ST.txtB }), H = (v, f) => f ? { f, v:hrsV(v), s:ST.hrsB } : { v:hrsV(v), s:ST.hrsB };
+  const nd = { v:'n/d (sin conexión)', s:ST.txtB };
+  const res = [
+    [{ v:'Informe mensual de jornada', s:ST.title }], [],
+    [{ v:'Periodo', s:ST.bold }, rep.periodo], [{ v:'Trabajador', s:ST.bold }, rep.nombre || '—'], [{ v:'Empresa', s:ST.bold }, rep.empresa || '—'], [{ v:'Generado', s:ST.bold }, rep.generado], [],
+    [{ v:'Concepto', s:ST.head }, { v:'Valor', s:ST.head }],
+    [L('Horas trabajadas'), H(r.trab, 'E' + tot)],
+    [L('Compensado con bolsa'), H(r.comp, 'F' + tot)],
+    [L('Horas esperadas del mes'), H(r.esp, 'G' + tot)],
+    [L(r.parcial ? 'Diferencia hasta la fecha del informe' : 'Diferencia (trabajadas + compensadas - esperadas)'), H(r.dif, 'H' + tot)],
+    [L('Días de vacaciones'), cnt(r.vacDias)], [L('Horas de jornada que reducen las vacaciones'), H(r.vacMin)],
+    [L('Festivos en días laborables'), cnt(r.festDias)], [L('Días con jornada reducida'), cnt(r.redDias)],
+    [L('Bolsa de horas al inicio del mes'), r.bolsaIni == null ? nd : H(r.bolsaIni)],
+    [L('Variación de la bolsa en el mes'), r.bolsaIni == null ? nd : H(r.bolsaFin - r.bolsaIni)],
+    [L('Bolsa de horas al final del mes'), r.bolsaFin == null ? nd : H(r.bolsaFin)],
+    [L('Tramos corregidos manualmente'), cnt(r.corr)], [],
+    [{ v:'Horas por motivo', s:ST.head }, { v:'Horas', s:ST.head }]
+  ];
+  const m0 = res.length + 1;
+  rep.motivos.forEach(m => res.push([{ v:m.t, s:ST.txt }, { v:hrsV(m.min), s:ST.hrs }]));
+  if (!rep.motivos.length) res.push([{ v:'(sin fichajes este mes)', s:ST.txt }, { v:0, s:ST.hrs }]);
+  res.push([{ v:'Total', s:ST.totL }, { f:'SUM(B' + m0 + ':B' + (res.length) + ')', v:hrsV(rep.motivos.reduce((a, m) => a + m.min, 0)), s:ST.totH }]);
+  res.push([]);
+  res.push([{ v:'Las horas están en formato horas:minutos. Las vacaciones, los festivos y los días con jornada reducida ya están descontados de las horas esperadas. Las correcciones manuales quedan registradas en la pestaña Auditoria de la hoja de cálculo.', s:ST.note }]);
+
+  // ---- Tramos ----
+  const th = ['Fecha', 'Inicio', 'Fin', 'Horas', 'Motivo del trabajo', 'Corregido', 'Motivo de la corrección'];
+  if (conUbic) th.push('Ubicación de inicio', 'Ubicación de fin');
+  const tr = [th.map(t => ({ v:t, s:ST.head }))];
+  rep.tramos.forEach(t => {
+    const row = [{ v:fechaSerial(t.f), s:ST.date }, { v:t.ini, s:ST.txt }, { v:t.fin, s:ST.txt }, { v:hrsV(t.min), s:ST.hrs }, { v:t.motivo, s:ST.txt }, { v:t.corr ? 'Sí' : '', s:ST.txt }, { v:t.motCorr, s:ST.txt }];
+    if (conUbic) row.push({ v:t.ubi, s:ST.txt }, { v:t.ubiFin, s:ST.txt });
+    tr.push(row);
+  });
+
+  const enc = new TextEncoder(), X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files = [
+    { name:'[Content_Types].xml', data:enc.encode(X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>') },
+    { name:'_rels/.rels', data:enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
+    { name:'xl/workbook.xml', data:enc.encode(X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Resumen" sheetId="1" r:id="rId1"/><sheet name="Detalle diario" sheetId="2" r:id="rId2"/><sheet name="Tramos" sheetId="3" r:id="rId3"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>') },
+    { name:'xl/_rels/workbook.xml.rels', data:enc.encode(X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
+    { name:'xl/styles.xml', data:enc.encode(stylesXml()) },
+    { name:'xl/worksheets/sheet1.xml', data:enc.encode(sheetXml(res, { first:true, widths:[52, 22] })) },
+    { name:'xl/worksheets/sheet2.xml', data:enc.encode(sheetXml(det, { freeze:1, widths:[12, 6, 26, 26, 11, 12, 11, 11, 28, 40], heights:{ 0:32 } })) },
+    { name:'xl/worksheets/sheet3.xml', data:enc.encode(sheetXml(tr, { freeze:1, widths:conUbic ? [12, 8, 8, 8, 28, 10, 32, 22, 22] : [12, 8, 8, 8, 28, 10, 32], heights:{ 0:24 } })) }
+  ];
+  return zipStore(files);
+}
+
+/* ----- PDF (sin librerías; Helvetica estándar, texto en WinAnsi) ----- */
+const HW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278, 556,556,556,556,556,556,556,556,556,556, 278,278,584,584,584,556,1015,
+  667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611, 278,278,278,469,556,333,
+  556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500, 334,260,334,584];
+const WIN = { '–':0x96, '—':0x97, '‘':0x91, '’':0x92, '“':0x93, '”':0x94, '€':0x80, '…':0x85, '•':0x95 };
+function pdfStr(s){
+  let o = '';
+  for (const ch of String(s == null ? '' : s)) {
+    let c = ch.charCodeAt(0);
+    if (ch === '→') { o += '->'; continue; }
+    if (WIN[ch]) c = WIN[ch]; else if (c > 255) c = 63; else if (c < 32) c = 32;
+    if (c === 40 || c === 41 || c === 92) o += '\\';
+    o += String.fromCharCode(c);
+  }
+  return o;
+}
+function txtW(s, size, bold){
+  let w = 0;
+  for (const ch of String(s)) {
+    let c = ch.charCodeAt(0);
+    if (c > 126 || c < 32) { const b = ch.normalize('NFD').charCodeAt(0); c = (b >= 32 && b <= 126) ? b : 63; }
+    w += HW[c - 32] || 556;
+  }
+  return w / 1000 * size * (bold ? 1.06 : 1);
+}
+function wrapTxt(s, maxW, size, bold){
+  const out = []; let line = '';
+  String(s == null ? '' : s).split(/\s+/).filter(Boolean).forEach(word => {
+    while (txtW(word, size, bold) > maxW) { // palabra más ancha que la columna: se parte
+      let k = word.length; while (k > 1 && txtW(word.slice(0, k), size, bold) > maxW) k--;
+      if (line) { out.push(line); line = ''; }
+      out.push(word.slice(0, k)); word = word.slice(k);
+    }
+    const t = line ? line + ' ' + word : word;
+    if (txtW(t, size, bold) <= maxW) line = t; else { out.push(line); line = word; }
+  });
+  if (line) out.push(line);
+  return out.length ? out : [''];
+}
+
+function makePdf(rep){
+  const W = 842, H = 595, M = 36, pages = [];
+  let cur = null, y = 0;
+  const r = rep.r;
+  const newPage = () => { cur = []; pages.push(cur); y = H - M; };
+  const col = c => c.map(v => (v / 255).toFixed(3)).join(' ');
+  const T = (x, yy, s, size, bold, c) => cur.push('BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf ' + col(c || [0, 0, 0]) + ' rg ' + x.toFixed(1) + ' ' + yy.toFixed(1) + ' Td (' + pdfStr(s) + ') Tj ET');
+  const TR = (xr, yy, s, size, bold, c) => T(xr - txtW(s, size, bold), yy, s, size, bold, c);
+  const rect = (x, yy, w, h, c) => cur.push(col(c) + ' rg ' + x.toFixed(1) + ' ' + yy.toFixed(1) + ' ' + w.toFixed(1) + ' ' + h.toFixed(1) + ' re f');
+  const line = (x1, y1, x2, y2, c, lw) => cur.push(col(c || [180, 180, 180]) + ' RG ' + (lw || 0.5) + ' w ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' m ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + ' l S');
+  const TEAL = [15, 118, 110], GRIS = [90, 90, 90];
+  const FILL = { we:[243, 244, 246], vac:[219, 234, 254], fest:[254, 243, 199] };
+
+  newPage();
+  T(M, y - 16, 'Informe mensual de jornada', 18, true, TEAL);
+  T(M, y - 36, rep.periodo, 13, true);
+  const info = ['Trabajador: ' + (rep.nombre || '—'), 'Empresa: ' + (rep.empresa || '—'), 'Generado: ' + rep.generado];
+  info.forEach((t, i) => TR(W - M, y - 14 - i * 13, t, 9.5, false, GRIS));
+  y -= 52; line(M, y, W - M, y, TEAL, 1.2); y -= 8;
+
+  // --- Resumen (izquierda) y horas por motivo (derecha) ---
+  const filas = [
+    ['Horas trabajadas', horasTxt(r.trab)],
+    ['Compensado con bolsa', horasTxt(r.comp)],
+    ['Horas esperadas del mes', horasTxt(r.esp)],
+    [r.parcial ? 'Diferencia hasta la fecha del informe' : 'Diferencia', difTxt(r.dif)],
+    ['Vacaciones', r.vacDias + (r.vacDias === 1 ? ' día' : ' días') + (r.vacDias ? ' (-' + horasTxt(r.vacMin) + ' h de jornada)' : '')],
+    ['Festivos en días laborables', String(r.festDias)],
+    ['Días con jornada reducida', String(r.redDias)],
+    ['Bolsa de horas al inicio del mes', r.bolsaIni == null ? 'n/d' : horasTxt(r.bolsaIni)],
+    ['Variación de la bolsa en el mes', r.bolsaIni == null ? 'n/d' : difTxt(r.bolsaFin - r.bolsaIni)],
+    ['Bolsa de horas al final del mes', r.bolsaFin == null ? 'n/d' : horasTxt(r.bolsaFin)],
+    ['Tramos corregidos manualmente', String(r.corr)]
+  ];
+  const LW = 400, RX = M + LW + 24, RW = W - M - RX, y0 = y;
+  T(M, y - 12, 'Resumen del mes', 11, true, TEAL);
+  let yy = y - 28;
+  filas.forEach((f, i) => {
+    if (i % 2 === 0) rect(M, yy - 4, LW, 15, [247, 248, 249]);
+    T(M + 6, yy, f[0], 9.5, false); TR(M + LW - 6, yy, f[1], 9.5, true);
+    yy -= 15;
+  });
+  T(RX, y - 12, 'Horas por motivo', 11, true, TEAL);
+  let ym2 = y - 28;
+  const mots = rep.motivos.length ? rep.motivos : [{ t:'(sin fichajes este mes)', min:0 }];
+  mots.slice(0, 9).forEach((m, i) => {
+    if (i % 2 === 0) rect(RX, ym2 - 4, RW, 15, [247, 248, 249]);
+    T(RX + 6, ym2, wrapTxt(m.t, RW - 70, 9.5, false)[0], 9.5, false); TR(RX + RW - 6, ym2, horasTxt(m.min), 9.5, true);
+    ym2 -= 15;
+  });
+  if (mots.length > 9) { T(RX + 6, ym2, '… y ' + (mots.length - 9) + ' motivos más (ver Excel)', 8.5, false, GRIS); ym2 -= 15; }
+  line(RX, ym2 + 11, RX + RW, ym2 + 11, GRIS, 0.6);
+  T(RX + 6, ym2 - 3, 'Total', 9.5, true); TR(RX + RW - 6, ym2 - 3, horasTxt(rep.motivos.reduce((a, m) => a + m.min, 0)), 9.5, true);
+  y = Math.min(yy, ym2 - 20) - 6;
+
+  // --- Detalle diario ---
+  const cols = [['Fecha', 52], ['Día', 28], ['Tipo de día', 118], ['Tramos', 138], ['Trab.', 38, 1], ['Comp.', 38, 1], ['Esp.', 38, 1], ['Dif.', 40, 1], ['Motivo del trabajo', 130], ['Observaciones', 150]];
+  const tw = cols.reduce((a, c) => a + c[1], 0), sc = (W - 2 * M) / tw;
+  const xs = []; let ax = M; cols.forEach(c => { xs.push(ax); ax += c[1] * sc; });
+  const cw = cols.map(c => c[1] * sc);
+  const cabecera = () => {
+    rect(M, y - 14, W - 2 * M, 16, TEAL);
+    cols.forEach((c, i) => { if (c[2]) TR(xs[i] + cw[i] - 3, y - 9, c[0], 8, true, [255, 255, 255]); else T(xs[i] + 3, y - 9, c[0], 8, true, [255, 255, 255]); });
+    y -= 16;
+  };
+  T(M, y - 10, 'Detalle diario', 11, true, TEAL); y -= 18;
+  if (y < M + 120) { newPage(); }
+  cabecera();
+  rep.dias.forEach(d => {
+    const cells = [d.f.slice(8) + '/' + d.f.slice(5, 7), d.dia, d.tipo, d.tramos, d.trab ? horasTxt(d.trab) : '', d.comp ? horasTxt(d.comp) : '', d.esp ? horasTxt(d.esp) : '', (d.dif == null || !(d.trab || d.comp || d.esp)) ? '' : (Math.abs(d.dif) < 0.5 ? '0:00' : difTxt(d.dif)), d.motivo, d.obs];
+    const wr = cells.map((t, i) => cols[i][2] ? [t] : wrapTxt(t, cw[i] - 6, 8, false));
+    const nl = Math.max(...wr.map(a => a.length)), rh = Math.max(14, nl * 10 + 5);
+    if (y - rh < M + 26) { newPage(); cabecera(); }
+    if (d.cls) rect(M, y - rh, W - 2 * M, rh, FILL[d.cls]);
+    wr.forEach((lines, i) => lines.forEach((t, k) => {
+      const neg = i === 7 && d.dif != null && d.dif < -0.5;
+      const c = neg ? [180, 35, 24] : [0, 0, 0];
+      if (cols[i][2]) TR(xs[i] + cw[i] - 3, y - 10 - k * 10, t, 8, i === 7, c); else T(xs[i] + 3, y - 10 - k * 10, t, 8, false, c);
+    }));
+    line(M, y - rh, W - M, y - rh, [225, 227, 230], 0.4);
+    y -= rh;
+  });
+  // fila de totales
+  if (y - 18 < M + 26) { newPage(); cabecera(); }
+  line(M, y, W - M, y, [0, 0, 0], 0.8);
+  T(xs[0] + 3, y - 12, 'Total', 8.5, true);
+  [[4, r.trab], [5, r.comp], [6, r.esp]].forEach(p => TR(xs[p[0]] + cw[p[0]] - 3, y - 12, horasTxt(p[1]), 8.5, true));
+  TR(xs[7] + cw[7] - 3, y - 12, difTxt(r.dif), 8.5, true);
+  y -= 24;
+
+  // notas y firmas
+  const notas = [];
+  if (r.corr) notas.push('Este informe contiene ' + r.corr + (r.corr === 1 ? ' tramo corregido' : ' tramos corregidos') + ' manualmente. Cada corrección queda registrada (qué había, qué se cambió, cuándo y por qué) en el registro de auditoría de la hoja de cálculo.');
+  notas.push('Horas en formato horas:minutos. Las vacaciones, los festivos y los días con jornada reducida ya están descontados de las horas esperadas.');
+  if (r.parcial) notas.push('Mes en curso: la diferencia solo cuenta los días hasta la fecha del informe.');
+  notas.forEach(t => wrapTxt(t, W - 2 * M, 8, false).forEach(l => { if (y < M + 30) { newPage(); } T(M, y - 8, l, 8, false, GRIS); y -= 10; }));
+  y -= 14;
+  if (y < M + 70) { newPage(); }
+  const fy = M + 40;
+  line(M + 20, fy, M + 260, fy, [0, 0, 0], 0.6); T(M + 20, fy - 11, 'Firma del trabajador', 8.5, false, GRIS);
+  line(W - M - 260, fy, W - M - 20, fy, [0, 0, 0], 0.6); T(W - M - 260, fy - 11, 'Firma de la empresa / sello', 8.5, false, GRIS);
+
+  // pie de página con numeración
+  pages.forEach((p, i) => {
+    cur = p;
+    T(M, 18, 'BayaHoras · ' + rep.periodo + (rep.nombre ? ' · ' + rep.nombre : ''), 8, false, GRIS);
+    const t = 'Página ' + (i + 1) + ' de ' + pages.length;
+    TR(W - M, 18, t, 8, false, GRIS);
+  });
+
+  // ensamblado del archivo
+  const objs = [], N = pages.length;
+  objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objs[2] = '<< /Type /Pages /Kids [' + pages.map((_, i) => (5 + 2 * i) + ' 0 R').join(' ') + '] /Count ' + N + ' >>';
+  objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  pages.forEach((p, i) => {
+    const data = p.join('\n');
+    objs[5 + 2 * i] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (6 + 2 * i) + ' 0 R >>';
+    objs[6 + 2 * i] = '<< /Length ' + data.length + ' >>\nstream\n' + data + '\nendstream';
+  });
+  const info2 = 5 + 2 * N;
+  objs[info2] = '<< /Title (' + pdfStr('Informe mensual de jornada - ' + rep.periodo) + ') /Producer (BayaHoras) >>';
+  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  const offs = [];
+  for (let i = 1; i <= info2; i++) { offs[i] = out.length; out += i + ' 0 obj\n' + objs[i] + '\nendobj\n'; }
+  const xr = out.length;
+  out += 'xref\n0 ' + (info2 + 1) + '\n0000000000 65535 f \n';
+  for (let i = 1; i <= info2; i++) out += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  out += 'trailer\n<< /Size ' + (info2 + 1) + ' /Root 1 0 R /Info ' + info2 + ' 0 R >>\nstartxref\n' + xr + '\n%%EOF\n';
+  const bytes = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return bytes;
+}
+
+/* ----- Pantalla "Informe" ----- */
+let I = { y:NOW0.getFullYear(), m:NOW0.getMonth(), bolsa:null };
+
+function saveProfile(){
+  S.perfil = { nombre:$('iNombre').value.trim(), empresa:$('iEmpresa').value.trim(), ubic:$('iUbic').checked };
+  persist();
+}
+function renderInforme(){
+  $('iLbl').textContent = MESES[I.m] + ' ' + I.y;
+  const rep = buildReport(I.y, I.m, I.bolsa), r = rep.r;
+  const row = (a, b, strong) => '<div class="mrow"><span>' + a + '</span><span' + (strong ? ' style="font-weight:700"' : '') + '>' + b + '</span></div>';
+  let h = row('Horas trabajadas', horasTxt(r.trab) + ' h', true);
+  if (r.comp > 0) h += row('Compensado con bolsa', horasTxt(r.comp) + ' h');
+  h += row('Horas esperadas del mes', horasTxt(r.esp) + ' h');
+  h += row(r.parcial ? 'Diferencia hasta hoy' : 'Diferencia', difTxt(r.dif) + ' h', true);
+  h += row('Vacaciones', r.vacDias + (r.vacDias === 1 ? ' día' : ' días') + (r.vacDias ? ' (−' + horasTxt(r.vacMin) + ' h)' : ''));
+  h += row('Festivos en días laborables', String(r.festDias));
+  if (r.redDias) h += row('Días con jornada reducida', String(r.redDias));
+  h += r.bolsaIni == null
+    ? row('Bolsa de horas', 'sin conexión con la hoja')
+    : row('Bolsa al inicio → al final', horasTxt(r.bolsaIni) + ' → ' + horasTxt(r.bolsaFin) + ' h', true);
+  if (r.corr) h += row('Tramos corregidos', String(r.corr));
+  if (rep.motivos.length) h += '<div class="m" style="margin-top:10px"><b>Por motivo:</b> ' + rep.motivos.map(m => esc(m.t) + ' ' + horasTxt(m.min) + ' h').join(' · ') + '</div>';
+  $('iSum').innerHTML = h;
+}
+function openInforme(){
+  const P = S.perfil || {};
+  $('iNombre').value = P.nombre || ''; $('iEmpresa').value = P.empresa || ''; $('iUbic').checked = !!P.ubic;
+  $('iMsg').textContent = '';
+  prepareInforme();
+}
+// Refresca los datos del año y pide al script la bolsa al inicio y al final del mes
+async function prepareInforme(){
+  const y = I.y, m = I.m;
+  I.bolsa = null; renderInforme();
+  if (S.url && !S.queue.length) {
+    try { await fetchData(y); } catch (e) {}
+    try {
+      const a = y + '-' + pad(m + 1) + '-01', b = m === 11 ? (y + 1) + '-01-01' : y + '-' + pad(m + 2) + '-01';
+      const r = await fetch(S.url + '?accion=bolsa&a=' + a + '&b=' + b + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+      const j = await r.json();
+      if (j.ok && y === I.y && m === I.m) I.bolsa = { ini:j.antes, fin:j.despues };
+    } catch (e) {}
+  }
+  if (y === I.y && m === I.m) renderInforme();
+}
+
+const b64Bytes = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const slugNombre = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const informeNombre = (rep, ext) => 'Informe_jornada_' + rep.y + '-' + pad(rep.m + 1) + (slugNombre(rep.nombre) ? '_' + slugNombre(rep.nombre) : '') + '.' + ext;
+
+// App nativa: guarda en caché y abre el menú de compartir. Móvil con navegador: compartir. Ordenador: descarga.
+async function entregar(nombre, mime, bytes){
+  if (window.NB && NB.isNative) return NB.saveFile(nombre, mime, b64Bytes(bytes));
+  const blob = new Blob([bytes], { type:mime });
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare) {
+    const file = new File([blob], nombre, { type:mime });
+    if (navigator.canShare({ files:[file] })) {
+      try { await navigator.share({ files:[file], title:nombre }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+async function exportarInforme(tipo){
+  saveProfile();
+  const msg = $('iMsg');
+  msg.textContent = 'Generando…';
+  try {
+    const rep = buildReport(I.y, I.m, I.bolsa);
+    if (tipo === 'pdf') await entregar(informeNombre(rep, 'pdf'), 'application/pdf', makePdf(rep));
+    else await entregar(informeNombre(rep, 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', makeXlsx(rep, !!S.perfil.ubic));
+    msg.textContent = 'Listo.' + (I.bolsa ? '' : ' Sin conexión con la hoja: la bolsa de horas figura como n/d.');
+  } catch (e) { msg.textContent = 'No se pudo crear el archivo: ' + e.message; }
+}
+$('iPdf').onclick = () => exportarInforme('pdf');
+$('iXls').onclick = () => exportarInforme('xlsx');
+$('iPrev').onclick = () => { I.m--; if (I.m < 0) { I.m = 11; I.y--; } prepareInforme(); };
+$('iNext').onclick = () => { I.m++; if (I.m > 11) { I.m = 0; I.y++; } prepareInforme(); };
+['iNombre', 'iEmpresa'].forEach(id => $(id).addEventListener('change', saveProfile));
+$('iUbic').addEventListener('change', saveProfile);
 
 /* ---------- Configuración rápida ---------- */
 // Opcional: escribe aquí la URL /exec (y el token si lo usas) para que la app venga ya configurada.
