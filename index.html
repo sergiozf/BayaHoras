@@ -248,6 +248,29 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
 </div>
 <label id="hapt" aria-hidden="true" style="position:absolute;left:-9999px;top:0;opacity:0;pointer-events:none"><input type="checkbox" switch tabindex="-1"></label>
 
+<dialog id="lgDlg">
+  <h1 style="margin-bottom:4px">Ubicaciones de trabajo</h1>
+  <div class="m" style="margin-bottom:10px">Si fichas dentro del radio de una ubicación, se guarda su nombre. Si no, se guardan las coordenadas.</div>
+  <div id="lgList"></div>
+  <hr>
+  <h2 id="lgFormTitle">Añadir ubicación</h2>
+  <label for="lgNombre">Nombre</label>
+  <input type="text" id="lgNombre" maxlength="60" placeholder="Centro de trabajo 1, Oficinas centrales, Mi casa…" autocomplete="off">
+  <div class="two" style="margin-top:12px">
+    <div><label for="lgLat">Latitud</label><input type="text" id="lgLat" inputmode="decimal" placeholder="37.18195"></div>
+    <div><label for="lgLon">Longitud</label><input type="text" id="lgLon" inputmode="decimal" placeholder="-6.96174"></div>
+  </div>
+  <button class="sec-btn" id="lgHere" type="button">Usar mi ubicación actual</button>
+  <label for="lgRadio" style="margin-top:12px">Radio (metros)</label>
+  <input type="number" id="lgRadio" min="10" max="5000" step="10" inputmode="numeric" value="150">
+  <div class="m" id="lgInfo" style="margin-top:8px"></div>
+  <div class="err" id="lgErr"></div>
+  <button class="main-btn" id="lgSave" type="button" style="font-size:16px;padding:14px">Guardar ubicación</button>
+  <button class="linkbtn" id="lgDel" type="button" hidden>Eliminar esta ubicación</button>
+  <button class="sec-btn" id="lgCheck" type="button">Comprobar dónde estoy</button>
+  <button class="sec-btn" id="lgClose" type="button">Cerrar</button>
+</dialog>
+
 <dialog id="fxDlg">
   <h1 id="fxTitle" style="margin-bottom:4px">Corregir fichaje</h1>
   <div class="m" id="fxHelp" style="margin-bottom:12px"></div>
@@ -312,6 +335,12 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
   <div class="m" style="margin-top:6px">Los festivos aparecen en el calendario de vacaciones. Datos abiertos de la <a href="https://www.juntadeandalucia.es/datosabiertos/portal.html" target="_blank" rel="noopener">Junta de Andalucía</a> (calendario de días inhábiles); si hay dudas, consulta el calendario oficial.</div>
 
   <hr>
+  <h2>Ubicaciones de trabajo</h2>
+  <div class="m" id="lgCount" style="margin-bottom:8px"></div>
+  <button class="sec-btn" id="lgOpen" type="button" style="margin-top:0">Gestionar ubicaciones</button>
+  <div class="m" style="margin-top:6px">Define tus centros de trabajo (nombre y radio). Al iniciar o finalizar dentro de uno, se guarda su nombre en lugar de las coordenadas.</div>
+
+  <hr>
   <h2>Fichaje olvidado</h2>
   <label for="forgetH">Avisar si un fichaje lleva abierto más de</label>
   <select id="forgetH">
@@ -365,10 +394,10 @@ select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);b
     <input type="url" id="url" placeholder="https://script.google.com/macros/s/…/exec">
     <button class="icon-btn" id="pasteBtn" type="button" style="flex:none">Pegar</button>
   </div>
-  <label for="tok" style="margin-top:12px">Token (solo si lo has definido en el script)</label>
+  <label for="tok" style="margin-top:12px">Token de acceso (obligatorio)</label>
   <input type="text" id="tok" autocomplete="off">
   <button class="sec-btn" id="shareCfg" type="button" hidden>Compartir enlace de configuración</button>
-  <div class="m" id="shareInfo" style="margin-top:6px" hidden>Envíatelo a ti mismo o a otro móvil: al abrir el enlace la app queda configurada sin escribir nada.</div>
+  <div class="m" id="shareInfo" style="margin-top:6px" hidden>Envíatelo a ti mismo o a otro móvil: al abrir el enlace la app queda configurada sin escribir nada. El enlace incluye el token: no lo compartas con nadie; para otro dispositivo crea un token nuevo.</div>
   <button class="icon-btn" id="connDiag" type="button" style="margin-top:12px">Probar conexión con la hoja</button>
   <pre class="m" id="connOut" style="white-space:pre-wrap;word-break:break-word;margin:6px 0 0"></pre>
 
@@ -403,7 +432,7 @@ const diffChip = m => '<span class="chip ' + (m >= 0 ? 'pos' : 'neg') + '">' + (
 
 /* ---------- Estado ---------- */
 const KEY = 'fichaje.v1';
-let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'', forgetH:12, forgetPlan:null, forgetSeen:'', perfil:{ nombre:'', empresa:'', ubic:false } };
+let S = { url:'', token:'', queue:[], open:null, segs:{}, comp:{}, bolsa:0, jornadas:[], vac:[], compSrv:{}, cache:{}, lockOn:true, cred:'', centro:null, fest:{}, aj:{}, alarm:{ min:0, nombre:'', wake:false }, alarmDay:'', forgetH:12, forgetPlan:null, forgetSeen:'', perfil:{ nombre:'', empresa:'', ubic:false }, lugares:[] };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 (function prune(){
   const t = new Date(), y = new Date(t.getTime() - 86400000), keep = [ymd(t), ymd(y)];
@@ -474,18 +503,6 @@ function isoWeek(d){
 }
 
 /* ---------- Ubicación ---------- */
-function getLoc(){
-  if (window.NB && NB.isNative) return NB.getLoc();
-  return new Promise(res => {
-    if (!navigator.geolocation) return res('Sin ubicación');
-    navigator.geolocation.getCurrentPosition(
-      p => res(p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5)),
-      () => res('Sin ubicación'),
-      { enableHighAccuracy:true, timeout:10000, maximumAge:30000 }
-    );
-  });
-}
-
 /* ---------- Sincronización con la hoja de Google ---------- */
 let flushing = false;
 function op(o){ S.queue.push(o); persist(); flush(); }
@@ -509,11 +526,20 @@ function adoptOpen(fichajes, y){
   return true;
 }
 
+// Todas las solicitudes al script van por POST con el token en el cuerpo (nunca en la dirección)
+async function api(body){
+  if (!S.url) throw new Error('sin dirección del script');
+  if (!S.token) throw new Error('falta el token de acceso (Ajustes > Conexión)');
+  const r = await fetch(S.url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify(Object.assign({}, body, { token:S.token })) });
+  const txt = await r.text();
+  let j = null; try { j = JSON.parse(txt); } catch (e) {}
+  if (!j) throw new Error('respuesta no válida del script (¿el acceso no es "Cualquier usuario"?)');
+  if (!j.ok) throw new Error(j.error === 'No autorizado' ? 'token no válido o revocado: crea uno nuevo desde el menú BayaHoras de la hoja de cálculo' : (j.error || 'error del servidor'));
+  return j;
+}
+
 async function fetchData(y){
-  const q = '?fecha=' + ymd(new Date()) + '&year=' + y + (S.token ? '&token=' + encodeURIComponent(S.token) : '');
-  const r = await fetch(S.url + q);
-  const j = await r.json();
-  if (!j.ok) throw new Error(j.error || 'Error del servidor');
+  const j = await api({ a:'leer', fecha:ymd(new Date()), year:String(y) });
   S.bolsa = j.bolsaPrevia;
   S.jornadas = j.jornadas || [];
   S.vac = j.vacaciones || [];
@@ -521,6 +547,7 @@ async function fetchData(y){
   if (Array.isArray(j.festivos)) { S.fest = {}; j.festivos.forEach(x => { S.fest[x.fecha] = { nombre:x.nombre, ambito:x.ambito }; }); }
   if (Array.isArray(j.ajustes)) { S.aj = {}; j.ajustes.forEach(x => { S.aj[x.fecha] = { min:x.min, compensa:!!x.compensa, motivo:x.motivo || '' }; }); }
   if (j.centro) S.centro = j.centro;
+  if (Array.isArray(j.lugares)) S.lugares = j.lugares;
   syncVac();
   S.cache[y] = { fichajes: j.fichajes || [] };
   Object.keys(S.cache).sort().slice(0, -4).forEach(k => delete S.cache[k]);
@@ -534,10 +561,7 @@ async function flush(){
   flushing = true;
   try {
     while (S.queue.length) {
-      const body = JSON.stringify(Object.assign({}, S.queue[0], S.token ? { token:S.token } : {}));
-      const r = await fetch(S.url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body });
-      const j = await r.json();
-      if (!j.ok) throw new Error(j.error || 'Error del servidor');
+      await api(S.queue[0]);
       S.queue.shift(); persist();
     }
     await fetchData(new Date().getFullYear());
@@ -681,6 +705,7 @@ function renderHoy(){
   // Estado de sincronización
   const sy = $('sync');
   if (!S.url) { sy.textContent = 'sin configurar'; sy.className = 'pill pend'; }
+  else if (!S.token) { sy.textContent = 'falta el token'; sy.className = 'pill pend'; sy.title = 'Ajustes > Conexión'; }
   else if (S.queue.length) { sy.textContent = S.queue.length + ' pendiente' + (S.queue.length > 1 ? 's' : ''); sy.className = 'pill pend'; }
   else if (S.lastErr) { sy.textContent = 'sin conexión con la hoja'; sy.className = 'pill pend'; sy.title = S.lastErr; }
   else { sy.textContent = S.lastSync ? 'sincronizado ' + hm(new Date(S.lastSync)) : 'sincronizado'; sy.className = 'pill ok'; sy.title = ''; }
@@ -984,6 +1009,7 @@ function openCfg(){
   if (S.centro) loadMunis().then(() => { if (!$('muniSel').hidden) $('muniSel').value = S.centro.slug; });
   else { $('muniSel').hidden = false; $('muni').hidden = true; $('muniSel').innerHTML = '<option value="">Elige primero la provincia</option>'; }
   $('forgetH').value = String(S.forgetH);
+  renderLugares();
   fillAlarmUI();
   $('shareCfg').hidden = $('shareInfo').hidden = !S.url;
   $('lockChk').checked = lockWanted() && BIO_OK;
@@ -997,6 +1023,7 @@ $('cfgBtn').onclick = openCfg;
 $('cancel').onclick = () => $('dlg').close();
 $('save').onclick = () => {
   S.url = $('url').value.trim(); S.token = $('tok').value.trim();
+  if (S.url && !S.token) { $('connOut').textContent = 'Falta el token de acceso (obligatorio). Créalo en la hoja de cálculo: menú BayaHoras > Crear token de acceso.'; return; }
   const h = parseFloat(String($('jh').value).replace(',', '.'));
   if (!isNaN(h) && h > 0) {
     const min = Math.round(h * 60), desde = $('jd').value || ymd(new Date());
@@ -1093,11 +1120,11 @@ $('connDiag').onclick = async () => {
   L.push('Pendientes de enviar: ' + S.queue.length + (S.lastSync ? ' · última lectura correcta: ' + new Date(S.lastSync).toLocaleString('es-ES') : ''));
   if (S.url) {
     try {
-      const r = await fetch(S.url + '?fecha=' + hoy + '&year=' + new Date().getFullYear() + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
+      const r = await fetch(S.url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ a:'leer', fecha:hoy, year:String(new Date().getFullYear()), token:S.token || '' }) });
       const txt = await r.text();
       let j = null; try { j = JSON.parse(txt); } catch (e) {}
       if (!j) L.push('La respuesta no es JSON (¿el acceso del script no es "Cualquier usuario"?): ' + txt.slice(0, 100).replace(/\s+/g, ' '));
-      else if (!j.ok) L.push('Error del servidor: ' + j.error);
+      else if (!j.ok) L.push('Error del servidor: ' + j.error + (j.error === 'No autorizado' ? ' → el token falta, es incorrecto o está revocado. Crea uno nuevo desde el menú BayaHoras de la hoja de cálculo.' : ''));
       else {
         const d = j.diag || {}, f = j.fichajes || [];
         L.push('Hoja: "' + (d.hoja || '?') + '" (id …' + (d.id || '?') + ') · script ' + (d.version || 'versión antigua, sin diagnóstico'));
@@ -1212,10 +1239,7 @@ async function getDataset(){
 }
 // Alternativa si el navegador no puede descargarlo (CORS): lo hace el script de Google y devuelve solo lo necesario
 async function viaScript(accion, params){
-  if (!S.url) throw new Error('sin conexión con la hoja');
-  const r = await fetch(S.url + '?accion=' + accion + '&' + qs(params) + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
-  const j = await r.json();
-  if (!j.ok) throw new Error(/slice|desconocid/i.test(j.error || '') ? 'el script de Google no está actualizado: pega el nuevo Code.gs y crea una nueva versión de la implementación' : (j.error || 'error'));
+  const j = await api(Object.assign({ a:accion }, params));
   return j.items;
 }
 
@@ -1459,6 +1483,112 @@ $('alSound').onchange = () => { S.alarm.sonido = $('alSound').value; persist(); 
 $('alExact').onclick = () => { if (window.NB && NB.isNative) NB.openExactSettings(); };
 $('dlg').addEventListener('close', () => { if (TESTING) stopRing(); });
 loadAlarmSound();
+
+/* ---------- Ubicaciones de trabajo (con radio) ---------- */
+// Distancia en metros entre dos puntos (fórmula de haversine)
+function distM(a, b){
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+// Ubicación predefinida que contiene el punto (la más cercana si hay varias).
+// Si la precisión del GPS es peor que el radio, no se da por válida: se guardarán las coordenadas.
+function lugarDe(fix){
+  let best = null;
+  (S.lugares || []).forEach(l => {
+    const d = distM(fix, l);
+    if (d <= l.radio && (fix.acc == null || fix.acc <= l.radio) && (!best || d < best.d)) best = { l, d };
+  });
+  return best;
+}
+function getFix(){
+  if (window.NB && NB.isNative) return NB.getFix();
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy }),
+      () => res(null),
+      { enableHighAccuracy:true, timeout:10000, maximumAge:30000 }
+    );
+  });
+}
+// Nombre de la ubicación predefinida si se ficha dentro de una; si no, las coordenadas
+async function getLoc(){
+  const fix = await getFix();
+  if (!fix) return 'Sin ubicación';
+  const m = lugarDe(fix);
+  return m ? m.l.nombre : fix.lat.toFixed(5) + ',' + fix.lon.toFixed(5);
+}
+
+let LG = null; // id de la ubicación que se está editando (null = nueva)
+function renderLugares(){
+  const L = (S.lugares || []).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  $('lgList').innerHTML = L.length
+    ? L.map(l => '<div class="mrow"><span><b>' + esc(l.nombre) + '</b> <span class="m">· radio ' + l.radio + ' m</span></span><button class="icon-btn fxbtn" data-lg="' + esc(l.id) + '">Editar</button></div>').join('')
+    : '<div class="m">Aún no hay ubicaciones. Añade la primera abajo.</div>';
+  $('lgCount').textContent = L.length ? L.length + (L.length === 1 ? ' ubicación definida' : ' ubicaciones definidas') : 'Ninguna definida: se guardan las coordenadas.';
+}
+function lgNuevo(){
+  LG = null;
+  $('lgFormTitle').textContent = 'Añadir ubicación';
+  ['lgNombre', 'lgLat', 'lgLon'].forEach(i => { $(i).value = ''; });
+  $('lgRadio').value = '150'; $('lgDel').hidden = true; $('lgErr').textContent = ''; $('lgInfo').textContent = '';
+}
+function lgEditar(id){
+  const l = (S.lugares || []).find(x => x.id === id); if (!l) return;
+  LG = id;
+  $('lgFormTitle').textContent = 'Editar ubicación';
+  $('lgNombre').value = l.nombre; $('lgRadio').value = String(l.radio); $('lgLat').value = l.lat; $('lgLon').value = l.lon;
+  $('lgDel').hidden = false; $('lgErr').textContent = ''; $('lgInfo').textContent = '';
+}
+$('lgOpen').onclick = () => { lgNuevo(); renderLugares(); $('lgDlg').showModal(); };
+$('lgClose').onclick = () => { $('lgDlg').close(); renderLugares(); };
+$('lgList').addEventListener('click', e => { const b = e.target.closest('[data-lg]'); if (b) lgEditar(b.dataset.lg); });
+$('lgHere').onclick = async () => {
+  $('lgErr').textContent = ''; $('lgInfo').textContent = 'Obteniendo ubicación…';
+  const f = await getFix();
+  if (!f) { $('lgInfo').textContent = ''; $('lgErr').textContent = 'No se pudo obtener la ubicación (revisa el permiso y la señal).'; return; }
+  $('lgLat').value = f.lat.toFixed(6); $('lgLon').value = f.lon.toFixed(6);
+  $('lgInfo').textContent = 'Ubicación actual cargada' + (f.acc != null ? ' (precisión aproximada ±' + Math.round(f.acc) + ' m)' : '') + '. El radio debe ser mayor que la precisión del GPS: se recomienda 100 m o más.';
+};
+$('lgSave').onclick = () => {
+  const err = m => { $('lgErr').textContent = m; };
+  const nombre = $('lgNombre').value.trim(), num = id => parseFloat(String($(id).value).replace(',', '.'));
+  const lat = num('lgLat'), lon = num('lgLon'), radio = Math.round(num('lgRadio'));
+  if (!nombre) return err('Escribe un nombre (por ejemplo: Centro de trabajo 1).');
+  if (nombre.length > 60) return err('El nombre es demasiado largo (máximo 60 caracteres).');
+  if ((S.lugares || []).some(l => l.id !== LG && l.nombre.toLowerCase() === nombre.toLowerCase())) return err('Ya existe una ubicación con ese nombre.');
+  if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return err('Indica una latitud y una longitud válidas, o pulsa «Usar mi ubicación actual».');
+  if (!isFinite(radio) || radio < 10 || radio > 5000) return err('El radio debe estar entre 10 y 5000 metros.');
+  const l = { id:LG || uid(), nombre, lat:Math.round(lat * 1e6) / 1e6, lon:Math.round(lon * 1e6) / 1e6, radio };
+  S.lugares = (S.lugares || []).filter(x => x.id !== l.id).concat([l]);
+  persist();
+  op({ a:'lugar', id:l.id, nombre:l.nombre, lat:l.lat, lon:l.lon, radio:l.radio });
+  lgNuevo(); renderLugares(); $('lgInfo').textContent = 'Guardada: «' + nombre + '».';
+};
+$('lgDel').onclick = () => {
+  const l = (S.lugares || []).find(x => x.id === LG); if (!l) return;
+  if (!confirm('¿Eliminar la ubicación «' + l.nombre + '»? Los fichajes ya hechos conservan su nombre.')) return;
+  S.lugares = S.lugares.filter(x => x.id !== LG); persist();
+  op({ a:'lugarBorrar', id:LG });
+  lgNuevo(); renderLugares();
+};
+// Ayuda para ajustar el radio: dice dónde estás y a qué distancia queda cada ubicación
+$('lgCheck').onclick = async () => {
+  $('lgErr').textContent = ''; $('lgInfo').textContent = 'Comprobando…';
+  const f = await getFix();
+  if (!f) { $('lgInfo').textContent = ''; $('lgErr').textContent = 'No se pudo obtener la ubicación (revisa el permiso y la señal).'; return; }
+  const m = lugarDe(f), prec = f.acc != null ? ' (precisión ±' + Math.round(f.acc) + ' m)' : '';
+  let t;
+  if (m) t = 'Estás en «' + m.l.nombre + '» (a ' + Math.round(m.d) + ' m del centro, radio ' + m.l.radio + ' m)' + prec + '. Al fichar aquí se guardará ese nombre.';
+  else {
+    t = 'No estás dentro de ninguna ubicación' + prec + '. Al fichar aquí se guardarían las coordenadas ' + f.lat.toFixed(5) + ',' + f.lon.toFixed(5) + '.';
+    const near = (S.lugares || []).map(l => ({ l, d:distM(f, l) })).sort((a, b) => a.d - b.d)[0];
+    if (near) t += ' La más cercana es «' + near.l.nombre + '», a ' + Math.round(near.d) + ' m (radio ' + near.l.radio + ' m)' + (f.acc != null && f.acc > near.l.radio ? '; la precisión del GPS es peor que su radio.' : '.');
+  }
+  $('lgInfo').textContent = t;
+};
 
 /* ---------- Corregir fichajes olvidados ---------- */
 const hhmm = t => String(t || '').slice(0, 5);
@@ -2004,9 +2134,8 @@ async function prepareInforme(){
     try { await fetchData(y); } catch (e) {}
     try {
       const a = y + '-' + pad(m + 1) + '-01', b = m === 11 ? (y + 1) + '-01-01' : y + '-' + pad(m + 2) + '-01';
-      const r = await fetch(S.url + '?accion=bolsa&a=' + a + '&b=' + b + (S.token ? '&token=' + encodeURIComponent(S.token) : ''));
-      const j = await r.json();
-      if (j.ok && y === I.y && m === I.m) I.bolsa = { ini:j.antes, fin:j.despues };
+      const j = await api({ a:'bolsa', desde:a, hasta:b });
+      if (y === I.y && m === I.m) I.bolsa = { ini:j.antes, fin:j.despues };
     } catch (e) {}
   }
   if (y === I.y && m === I.m) renderInforme();
