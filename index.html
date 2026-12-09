@@ -1158,6 +1158,12 @@ $('connDiag').onclick = async () => {
       L.push('→ En Apps Script: Implementar > Administrar implementaciones, y comprueba que "Quién tiene acceso" es "Cualquier usuario".');
     }
   }
+  if (S.url) { // qué script y qué hoja hay detrás de esta dirección (sin token: no devuelve datos)
+    try {
+      const g = await (await fetch(S.url)).json();
+      L.push('Esta dirección ejecuta: versión ' + (g.version || 'antigua (anterior a la actual: actualiza esta implementación)') + ' · código de hoja ' + (g.hoja || 'no disponible') + ' (compáralo con el «Código de la hoja» del autodiagnóstico)');
+    } catch (e) { L.push('Esta dirección no responde como un script de BayaHoras (' + e.message + ')'); }
+  }
   out.textContent = L.join('\n');
 };
 
